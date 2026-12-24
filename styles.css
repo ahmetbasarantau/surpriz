@@ -603,10 +603,71 @@ button {
   }
 }
 
+/* #5 Secret Finale Ribbon ("Canımın en içisin, iyiki'm herşey'im") */
+.finale-banner {
+  position: fixed;
+  top: max(14px, calc(env(safe-area-inset-top) + 6px));
+  left: 50%;
+  transform: translate(-50%, -10px) scale(0.92);
+  z-index: 16;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px;
+  max-width: calc(100vw - 24px);
+  border-radius: 999px;
+  border: 1px solid rgba(246, 214, 176, 0.48);
+  background: linear-gradient(
+    135deg,
+    rgba(92, 26, 48, 0.78) 0%,
+    rgba(46, 18, 34, 0.84) 100%
+  );
+  color: #fff3e4;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 600;
+  font-size: clamp(1.04rem, 3.6vw, 1.38rem);
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  box-shadow: 0 12px 32px rgba(8, 2, 10, 0.52),
+    0 0 28px rgba(255, 210, 182, 0.28);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  cursor: pointer;
+  pointer-events: auto;
+  opacity: 0;
+  transition: opacity 0.85s ease,
+    transform 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.3s ease;
+}
+
+.finale-banner[hidden] {
+  display: none;
+}
+
+.finale-banner.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+.finale-banner:hover {
+  box-shadow: 0 14px 36px rgba(8, 2, 10, 0.58),
+    0 0 38px rgba(255, 220, 186, 0.44);
+}
+
+.finale-sparkle {
+  font-style: normal;
+  font-size: 0.84em;
+  color: #f4d39f;
+}
+
 /* ============================================
    4 CORNER POLAROID KEEPSAKE PHOTOS
    ============================================ */
 .corner-photos {
+  --px: 0px;
+  --py: 0px;
   position: fixed;
   inset: 0;
   pointer-events: none;
@@ -627,20 +688,20 @@ button {
   pointer-events: auto;
   opacity: 0;
   transform-origin: center center;
-  transform: rotate(var(--rot)) scale(0.72);
+  transform: translate3d(var(--px), var(--py), 0) rotate(var(--rot)) scale(0.72);
   transition: opacity 0.55s ease,
-    transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 0.28s ease;
   -webkit-tap-highlight-color: transparent;
 }
 
 .corner-photo.is-shown {
   opacity: 1;
-  transform: rotate(var(--rot)) scale(1);
+  transform: translate3d(var(--px), var(--py), 0) rotate(var(--rot)) scale(1);
 }
 
 .corner-photo:hover {
-  transform: rotate(0deg) scale(1.09) translateY(-3px);
+  transform: translate3d(var(--px), var(--py), 0) rotate(0deg) scale(1.09) translateY(-3px);
   box-shadow: 0 20px 38px rgba(8, 2, 10, 0.64),
     0 0 26px rgba(255, 224, 194, 0.32),
     inset 0 0 0 1px rgba(186, 146, 94, 0.55);
@@ -741,12 +802,12 @@ button {
   }
 
   .pos-tl {
-    top: max(48px, calc(env(safe-area-inset-top) + 38px));
+    top: max(62px, calc(env(safe-area-inset-top) + 52px));
     left: 12px;
   }
 
   .pos-tr {
-    top: max(48px, calc(env(safe-area-inset-top) + 38px));
+    top: max(62px, calc(env(safe-area-inset-top) + 52px));
     right: 12px;
   }
 

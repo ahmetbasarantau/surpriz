@@ -1,5 +1,6 @@
 // Audio controller playing Nilüfer - Ta Uzak Yollardan (./assets/song.mp3)
-// plus ultra-subtle complementary harp sparkles on peony interactions.
+// with subtle Web Audio AnalyserNode energy for candlelight reactivity
+// plus delicate complementary harp sparkles on peony interactions.
 const TAP_NOTES = [
   587.33, // D5
   659.25, // E5
@@ -16,6 +17,10 @@ export class MusicBoxAudio {
   constructor(audioEl) {
     this.audioEl = audioEl || null;
     this.ctx = null;
+    this.analyser = null;
+    this.freqData = null;
+    this.sourceConnected = false;
+    this.smoothedEnergy = 0;
     this.enabled = false;
     this.fadeTimer = null;
   }
@@ -24,13 +29,72 @@ export class MusicBoxAudio {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (AC) {
-        this.ctx = new AC();
+        try {
+          this.ctx = new AC();
+        } catch {
+          this.ctx = null;
+        }
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
     return this.ctx;
+  }
+
+  _connectAnalyser() {
+    if (this.sourceConnected || !this.audioEl) return;
+    const ctx = this._ensureCtx();
+    if (!ctx) return;
+    try {
+      const source = ctx.createMediaElementSource(this.audioEl);
+      this.analyser = ctx.createAnalyser();
+      this.analyser.fftSize = 256;
+      this.analyser.smoothingTimeConstant = 0.86;
+      this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
+      source.connect(this.analyser);
+      this.analyser.connect(ctx.destination);
+      this.sourceConnected = true;
+    } catch {
+      // Keep normal <audio> playback untouched if analyser wiring is unsupported
+      this.analyser = null;
+      this.freqData = null;
+    }
+  }
+
+  /**
+   * Returns a silky-smoothed energy level (0..1) from warm low-mid / vocal bins
+   * so candlelight gently breathes with Nilüfer's song.
+   */
+  getEnergy() {
+    if (!this.enabled || !this.audioEl || this.audioEl.paused) {
+      this.smoothedEnergy *= 0.92;
+      return this.smoothedEnergy;
+    }
+    if (!this.analyser || !this.freqData) {
+      // Gentle fallback breathing wave if AnalyserNode isn't available
+      const t = performance.now() * 0.001;
+      const fallback = 0.24 + 0.14 * Math.sin(t * 1.35) + 0.08 * Math.sin(t * 2.7);
+      this.smoothedEnergy += (fallback - this.smoothedEnergy) * 0.08;
+      return this.smoothedEnergy;
+    }
+    try {
+      this.analyser.getByteFrequencyData(this.freqData);
+      let sum = 0;
+      const start = 2;
+      const end = Math.min(28, this.freqData.length);
+      for (let i = start; i < end; i++) {
+        sum += this.freqData[i];
+      }
+      const raw = sum / ((end - start) * 255);
+      // Warm gentle curve with smooth decay
+      const shaped = Math.min(1, Math.pow(raw * 1.35, 1.12));
+      const rate = shaped > this.smoothedEnergy ? 0.14 : 0.055;
+      this.smoothedEnergy += (shaped - this.smoothedEnergy) * rate;
+      return this.smoothedEnergy;
+    } catch {
+      return this.smoothedEnergy * 0.92;
+    }
   }
 
   _fadeVolume(target, durationMs = 1300) {
@@ -40,13 +104,17 @@ export class MusicBoxAudio {
       this.fadeTimer = null;
     }
     const startVol = this.audioEl.volume;
-    const steps = 26;
+    const steps = 24;
     let step = 0;
     this.fadeTimer = setInterval(() => {
       step++;
       const t = step / steps;
       const v = startVol + (target - startVol) * t;
-      this.audioEl.volume = Math.max(0, Math.min(1, v));
+      try {
+        this.audioEl.volume = Math.max(0, Math.min(1, v));
+      } catch {
+        // iOS Safari volume is read-only; ignore silently
+      }
       if (step >= steps) {
         clearInterval(this.fadeTimer);
         this.fadeTimer = null;
@@ -58,21 +126,26 @@ export class MusicBoxAudio {
   }
 
   /**
-   * Call synchronously inside the user's gift-box click handler so mobile
-   * browsers and WhatsApp WebView permit immediate playback.
+   * Call synchronously inside the user's gift-box click handler so iPhone 14
+   * Safari and WhatsApp WebView permit immediate playback.
    */
   startMusic() {
     this.enabled = true;
     this._ensureCtx();
+    this._connectAnalyser();
     if (this.audioEl) {
-      this.audioEl.volume = 0.04;
+      try {
+        this.audioEl.volume = 0.06;
+      } catch {
+        // iOS read-only volume
+      }
       const p = this.audioEl.play();
       if (p && typeof p.catch === 'function') {
         p.catch(() => {
           this.enabled = false;
         });
       }
-      this._fadeVolume(0.85, 1400);
+      this._fadeVolume(0.88, 1400);
     }
   }
 
@@ -82,14 +155,19 @@ export class MusicBoxAudio {
 
     if (this.enabled) {
       this._ensureCtx();
-      this.audioEl.volume = 0.08;
+      this._connectAnalyser();
+      try {
+        this.audioEl.volume = 0.08;
+      } catch {
+        // iOS read-only volume
+      }
       const p = this.audioEl.play();
       if (p && typeof p.catch === 'function') {
         p.catch(() => {});
       }
       this._fadeVolume(0.88, 650);
     } else {
-      // On iOS Safari audioEl.volume is read-only; short fade + guaranteed pause feels snappy
+      // Snappy pause for iOS Safari where volume fade is read-only
       this._fadeVolume(0, 140);
     }
     return this.enabled;
@@ -99,7 +177,7 @@ export class MusicBoxAudio {
     return this.setEnabled(!this.enabled);
   }
 
-  _note(freq, offset = 0, duration = 0.9, peak = 0.018) {
+  _note(freq, offset = 0, duration = 0.95, peak = 0.018) {
     if (!this.enabled) return;
     const ctx = this._ensureCtx();
     if (!ctx) return;
@@ -113,7 +191,7 @@ export class MusicBoxAudio {
     osc.frequency.setValueAtTime(freq, t);
 
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(1900, t);
+    filter.frequency.setValueAtTime(1950, t);
     filter.frequency.exponentialRampToValueAtTime(520, t + duration);
 
     gain.gain.setValueAtTime(0.0001, t);
@@ -132,6 +210,13 @@ export class MusicBoxAudio {
     if (!this.enabled) return;
     [587.33, 739.99, 880.0].forEach((hz, i) => {
       this._note(hz, i * 0.065, 1.0, 0.015);
+    });
+  }
+
+  playBloomChord() {
+    if (!this.enabled) return;
+    [440.0, 587.33, 739.99, 987.77].forEach((hz, i) => {
+      this._note(hz, i * 0.08, 1.45, 0.018);
     });
   }
 

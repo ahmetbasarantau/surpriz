@@ -31,7 +31,7 @@
       href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=8" />
+    <link rel="stylesheet" href="./styles.css?v=9" />
   </head>
   <body>
     <audio
@@ -104,6 +104,19 @@
         <p class="tap-hint" id="tap-hint">
           Buketi salla, şakayıklara dokun veya nota tıkla ✨
         </p>
+
+        <!-- #5 Secret finale ribbon unlocked after reading note + all 4 photos -->
+        <button
+          type="button"
+          id="finale-banner"
+          class="finale-banner"
+          hidden
+          aria-label="Özel mesaj"
+        >
+          <span class="finale-sparkle" aria-hidden="true">✦</span>
+          <span class="finale-text">Canımın en içisin, iyiki'm herşey'im</span>
+          <span class="finale-sparkle" aria-hidden="true">✦</span>
+        </button>
 
         <!-- 4 Tilted Polaroid Keepsake Photos Pinned to Corners -->
         <div class="corner-photos" aria-label="Anı fotoğrafları">
@@ -301,6 +314,6 @@
       </div>
     </main>
 
-    <script type="module" src="./main.js?v=8"></script>
+    <script type="module" src="./main.js?v=9"></script>
   </body>
 </html>

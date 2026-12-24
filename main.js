@@ -1,5 +1,5 @@
-import { BouquetCanvas } from './bouquet.js?v=8';
-import { MusicBoxAudio } from './audio.js?v=8';
+import { BouquetCanvas } from './bouquet.js?v=9';
+import { MusicBoxAudio } from './audio.js?v=9';
 
 const giftStage = document.getElementById('gift-stage');
 const giftBtn = document.getElementById('gift-btn');
@@ -10,7 +10,9 @@ const bouquetStage = document.getElementById('bouquet-stage');
 const poemCard = document.getElementById('poem-card');
 const noteCloseBtn = document.getElementById('note-close-btn');
 const tapHint = document.getElementById('tap-hint');
+const finaleBanner = document.getElementById('finale-banner');
 
+const cornerPhotosWrap = document.querySelector('.corner-photos');
 const cornerPhotoBtns = Array.from(document.querySelectorAll('.corner-photo'));
 const photoLightbox = document.getElementById('photo-lightbox');
 const photoExpandedCard = document.getElementById('photo-expanded-card');
@@ -31,6 +33,16 @@ let interactedOnce = false;
 let activePhotoBtn = null;
 let photoAnimating = false;
 let photoCloseTimer = null;
+
+// #5 Discovery tracker: unlocks secret heart-petal finale once she views note + all 4 photos
+let seenNote = false;
+const seenPhotos = new Set();
+let finaleTriggered = false;
+
+// #2 iPhone 14 gyroscope baseline calibration
+let gyroBaseBeta = null;
+let gyroBaseGamma = null;
+let gyroAttached = false;
 
 const noteAnchor = {
   x: window.innerWidth * 0.56,
@@ -79,8 +91,6 @@ function computeCardTarget() {
     };
   }
 
-  // Dynamically seat expanded mobile card cleanly above the actual action bar
-  // (respects iPhone 14 safe-area home bar and Safari address-bar height)
   const barTop = actionBar ? actionBar.getBoundingClientRect().top : h - 68;
   const bottomEdge = barTop > 100 ? barTop - 14 : h - 82;
   return {
@@ -95,6 +105,9 @@ function updateCardFrame(ts) {
   requestAnimationFrame(updateCardFrame);
   const dt = Math.min((ts - cardAnim.lastTs) / 1000, 0.05);
   cardAnim.lastTs = ts;
+
+  // #4 Pump live Nilüfer song energy into candlelight aura every frame
+  bouquet.setAudioEnergy(audio.getEnergy());
 
   if (!noteAnchor.visible && !noteOpen) {
     poemCard.classList.remove('is-visible');
@@ -136,6 +149,15 @@ const bouquet = new BouquetCanvas(canvas, {
       tapHint.classList.add('is-faded');
     }
   },
+  onPeonyHoldRelease: () => {
+    if (typeof audio.playBloomChord === 'function') {
+      audio.playBloomChord();
+    }
+    if (!interactedOnce) {
+      interactedOnce = true;
+      tapHint.classList.add('is-faded');
+    }
+  },
   onSwipeRelease: () => {
     if (!interactedOnce) {
       interactedOnce = true;
@@ -148,9 +170,58 @@ const bouquet = new BouquetCanvas(canvas, {
     noteAnchor.rotDeg = rotDeg;
     noteAnchor.visible = visible;
   },
+  onParallaxUpdate: ({ px, py }) => {
+    if (cornerPhotosWrap) {
+      cornerPhotosWrap.style.setProperty('--px', `${px.toFixed(1)}px`);
+      cornerPhotosWrap.style.setProperty('--py', `${py.toFixed(1)}px`);
+    }
+  },
 });
 
 requestAnimationFrame(updateCardFrame);
+
+function attachGyroListener() {
+  if (gyroAttached) return;
+  gyroAttached = true;
+  window.addEventListener(
+    'deviceorientation',
+    (e) => {
+      if (e.gamma == null || e.beta == null) return;
+      if (gyroBaseGamma === null || gyroBaseBeta === null) {
+        gyroBaseGamma = e.gamma;
+        gyroBaseBeta = e.beta;
+        return;
+      }
+      const dg = e.gamma - gyroBaseGamma;
+      const db = e.beta - gyroBaseBeta;
+      // Gentle clamping so holding the phone naturally feels lush and calm
+      bouquet.setGyroOffset(dg / 22, db / 24);
+    },
+    { passive: true }
+  );
+}
+
+function requestMotionPermissions() {
+  if (
+    typeof DeviceOrientationEvent !== 'undefined' &&
+    typeof DeviceOrientationEvent.requestPermission === 'function'
+  ) {
+    DeviceOrientationEvent.requestPermission()
+      .then((res) => {
+        if (res === 'granted') attachGyroListener();
+      })
+      .catch(() => {});
+  } else {
+    attachGyroListener();
+  }
+
+  if (
+    typeof DeviceMotionEvent !== 'undefined' &&
+    typeof DeviceMotionEvent.requestPermission === 'function'
+  ) {
+    DeviceMotionEvent.requestPermission().catch(() => {});
+  }
+}
 
 function updateAudioUi(on) {
   audioBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -158,10 +229,38 @@ function updateAudioUi(on) {
   audioBtn.classList.toggle('is-muted', !on);
 }
 
+function launchFinale() {
+  if (finaleTriggered) return;
+  finaleTriggered = true;
+  tapHint.classList.add('is-faded');
+  tapHint.hidden = true;
+  finaleBanner.hidden = false;
+  requestAnimationFrame(() => {
+    finaleBanner.classList.add('is-visible');
+  });
+  bouquet.triggerHeartFinale();
+  if (typeof audio.playBloomChord === 'function') {
+    audio.playBloomChord();
+  }
+}
+
+function checkFinaleCondition() {
+  if (
+    !finaleTriggered &&
+    seenNote &&
+    seenPhotos.size >= cornerPhotoBtns.length
+  ) {
+    setTimeout(launchFinale, 420);
+  }
+}
+
 function setNoteState(open) {
   if (noteOpen === open) return;
   noteOpen = open;
   document.body.classList.toggle('is-note-open', noteOpen);
+  if (noteOpen) {
+    seenNote = true;
+  }
   if (!interactedOnce) {
     interactedOnce = true;
     tapHint.classList.add('is-faded');
@@ -176,6 +275,10 @@ function setNoteState(open) {
 
   toggleCardBtn.setAttribute('aria-pressed', noteOpen ? 'true' : 'false');
   toggleCardLabel.textContent = noteOpen ? 'Notu İliştir' : 'Notu Oku 💌';
+
+  if (!noteOpen) {
+    checkFinaleCondition();
+  }
 }
 
 function revealCornerPhotos() {
@@ -209,7 +312,8 @@ function openPhoto(btn) {
     photoCloseTimer = null;
   }
 
-  // Tuck poem card back onto the bouquet so the photo takes full center stage
+  seenPhotos.add(btn.dataset.photoIdx);
+
   if (noteOpen) {
     setNoteState(false);
   }
@@ -228,17 +332,14 @@ function openPhoto(btn) {
 
   const startFlight = () => {
     photoLightbox.hidden = false;
-    // Place expanded Polaroid directly over the corner thumbnail first (no transition)
     photoExpandedCard.style.transition = 'none';
     photoExpandedCard.style.transform = 'none';
-    // Measure natural centered destination rect, then snap to corner origin
     void photoExpandedCard.offsetWidth;
     const fromTransform = getFlipTransform(btn, photoExpandedCard);
     photoExpandedCard.style.transform = fromTransform;
     photoExpandedCard.style.opacity = '1';
     btn.classList.add('is-flying-out');
 
-    // Force reflow before flying smoothly to screen center
     void photoExpandedCard.offsetWidth;
     photoExpandedCard.style.transition =
       'transform 0.56s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease';
@@ -269,7 +370,6 @@ function closePhoto() {
   const btn = activePhotoBtn;
   photoAnimating = true;
 
-  // Measure target corner position cleanly before flying back
   photoExpandedCard.style.transition = 'none';
   photoExpandedCard.style.transform = 'translate3d(0, 0, 0) rotate(0deg) scale(1)';
   void photoExpandedCard.offsetWidth;
@@ -288,12 +388,16 @@ function closePhoto() {
     activePhotoBtn = null;
     photoAnimating = false;
     photoCloseTimer = null;
+    checkFinaleCondition();
   }, 450);
 }
 
 function openGift() {
   if (opened) return;
   opened = true;
+
+  // Request iOS 14 gyroscope / motion permission cleanly on direct user gesture
+  requestMotionPermissions();
 
   // Start Nilüfer - Ta Uzak Yollardan synchronously inside the click gesture
   audio.startMusic();
@@ -307,7 +411,6 @@ function openGift() {
 
   giftStage.classList.add('is-opening');
 
-  // Reveal the bouquet right as the golden candlelight beam surges out of the open box
   setTimeout(() => {
     bouquetStage.hidden = false;
     bouquet.startBloom();
@@ -326,6 +429,13 @@ function openGift() {
 }
 
 giftBtn.addEventListener('click', openGift);
+
+finaleBanner.addEventListener('click', () => {
+  bouquet.triggerHeartFinale();
+  if (typeof audio.playBloomChord === 'function') {
+    audio.playBloomChord();
+  }
+});
 
 cornerPhotoBtns.forEach((btn) => {
   btn.addEventListener('click', (e) => {
