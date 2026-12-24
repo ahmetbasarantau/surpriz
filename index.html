@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Sana Küçük Bir Sürpriz ✨</title>
+    <meta
+      name="description"
+      content="Mührü aç, sana özel bir sürprizim var 💐"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Sana Küçük Bir Sürpriz ✨" />
+    <meta
+      property="og:description"
+      content="Mührü aç, sana özel bir sürprizim var 💐"
+    />
+    <meta name="theme-color" content="#191118" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="stage-root">
+      <!-- Full-screen painterly bouquet canvas -->
+      <canvas
+        id="bouquet-canvas"
+        aria-label="Animasyonlu çiçek buketi"
+      ></canvas>
+
+      <!-- Subtle vignette overlay for cinematic candlelight depth -->
+      <div class="vignette" aria-hidden="true"></div>
+
+      <!-- ACT 1: Wax-Sealed Envelope -->
+      <section
+        id="envelope-stage"
+        class="envelope-stage"
+        aria-label="Mühürlü mektup"
+      >
+        <p class="envelope-whisper">Sana küçük bir sürprizim var...</p>
+
+        <button
+          type="button"
+          id="envelope-btn"
+          class="envelope-wrap"
+          aria-label="Mührü aç ve sürprizi gör"
+        >
+          <div class="envelope-shadow"></div>
+          <div class="envelope">
+            <!-- Envelope back interior -->
+            <div class="env-back"></div>
+
+            <!-- Letter peeking inside -->
+            <div class="env-letter">
+              <span class="env-letter-line short"></span>
+              <span class="env-letter-line"></span>
+              <span class="env-letter-line med"></span>
+              <span class="env-letter-flourish">❧</span>
+            </div>
+
+            <!-- Side & bottom folded flaps -->
+            <div class="env-flap-left"></div>
+            <div class="env-flap-right"></div>
+            <div class="env-flap-bottom"></div>
+
+            <!-- Top animated triangular flap -->
+            <div class="env-flap-top">
+              <div class="env-flap-trim"></div>
+            </div>
+
+            <!-- Burgundy sculpted wax seal -->
+            <div class="wax-seal" aria-hidden="true">
+              <div class="wax-seal-ring">
+                <svg viewBox="0 0 36 36" class="wax-crest" fill="none">
+                  <path
+                    d="M18 28.5C18 28.5 7.5 21.8 7.5 14.2C7.5 10.6 10.3 8 13.7 8C15.8 8 17.3 9.1 18 10.5C18.7 9.1 20.2 8 22.3 8C25.7 8 28.5 10.6 28.5 14.2C28.5 21.8 18 28.5 18 28.5Z"
+                    fill="currentColor"
+                    fill-opacity="0.88"
+                  />
+                  <path
+                    d="M18 11.2V26.5M14.2 15.2C15.6 15.8 16.9 16.8 18 18.2M21.8 15.2C20.4 15.8 19.1 16.8 18 18.2"
+                    stroke="rgba(255,224,200,0.65)"
+                    stroke-width="0.9"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </div>
+              <span class="wax-shimmer"></span>
+            </div>
+          </div>
+        </button>
+
+        <button type="button" id="unseal-cta" class="unseal-cta">
+          Mührü Aç ✨
+        </button>
+      </section>
+
+      <!-- ACT 2: Bouquet & Linen Poem Card -->
+      <section
+        id="bouquet-stage"
+        class="bouquet-stage"
+        aria-label="Buket ve şiir kartı"
+        hidden
+      >
+        <p class="tap-hint" id="tap-hint">Çiçeklere dokunabilirsin ✨</p>
+
+        <!-- Embossed ivory linen florist poem card -->
+        <article
+          id="poem-card"
+          class="poem-card"
+          aria-live="polite"
+        >
+          <span class="card-corner corner-tl" aria-hidden="true"></span>
+          <span class="card-corner corner-tr" aria-hidden="true"></span>
+          <span class="card-corner corner-bl" aria-hidden="true"></span>
+          <span class="card-corner corner-br" aria-hidden="true"></span>
+
+          <div class="card-divider top" aria-hidden="true">
+            <span class="divider-line"></span>
+            <span class="divider-glyph">✦</span>
+            <span class="divider-line"></span>
+          </div>
+
+          <div class="poem-lines">
+            <p class="poem-line" data-line="0">Ne hazanım ne gamlı bestekâr,</p>
+            <p class="poem-line" data-line="1">Görünmez yürekten akan yaşlar,</p>
+            <p class="poem-line" data-line="2">Zira hüznüm bendini de aşar.</p>
+            <p class="poem-line" data-line="3">Gökyüzünde güneş mum kalır,</p>
+            <p class="poem-line poem-line-final" data-line="4">
+              Yüzünde açan bahar nur-u cihan.
+            </p>
+          </div>
+
+          <div class="card-divider bottom" aria-hidden="true">
+            <span class="divider-line"></span>
+            <span class="divider-glyph">❀</span>
+            <span class="divider-line"></span>
+          </div>
+        </article>
+
+        <!-- Minimal floating action bar -->
+        <nav class="action-bar" aria-label="Sürpriz kontrolleri">
+          <button
+            type="button"
+            id="toggle-card-btn"
+            class="action-pill"
+            aria-pressed="true"
+          >
+            <span id="toggle-card-label">Mektubu Gizle</span>
+          </button>
+
+          <button
+            type="button"
+            id="shower-btn"
+            class="action-pill action-pill-accent"
+          >
+            Çiçek Yağmuru 🌸
+          </button>
+
+          <button
+            type="button"
+            id="audio-btn"
+            class="action-pill action-pill-icon"
+            aria-label="Müziği aç veya kapat"
+            aria-pressed="false"
+            title="Müzik"
+          >
+            <span class="audio-glyph" id="audio-glyph">♪</span>
+          </button>
+        </nav>
+      </section>
+    </main>
+
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
