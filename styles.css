@@ -256,6 +256,8 @@ body {
 .env-flap-top {
   position: absolute;
   inset: 0;
+  border-top-left-radius: 10px;
+  border-top-right-radius: 10px;
   clip-path: polygon(0 0, 100% 0, 50% 56%);
   background: linear-gradient(180deg, #fbf6ee 0%, #ebdece 68%, #dfd0bd 100%);
   transform-origin: top center;

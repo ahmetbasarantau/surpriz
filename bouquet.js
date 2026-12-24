@@ -310,10 +310,10 @@ export class BouquetCanvas {
       this.targetAnchorY = h * 0.67;
       this.targetScale = Math.min(w / 920, h / 640, 1.28);
     } else {
-      // Mobile: bouquet framed cleanly above the poem card
+      // Mobile: bouquet framed cleanly above the poem card with side & bottom breathing room
       this.targetAnchorX = w * 0.5;
-      this.targetAnchorY = this.cardVisible ? h * 0.49 : h * 0.64;
-      this.targetScale = Math.min(w / 425, h / (this.cardVisible ? 760 : 620), 1.02);
+      this.targetAnchorY = this.cardVisible ? h * 0.425 : h * 0.62;
+      this.targetScale = Math.min(w / 468, h / (this.cardVisible ? 820 : 620), 0.96);
     }
     this.targetScale = Math.max(this.targetScale, 0.56);
   }
@@ -794,15 +794,19 @@ export class BouquetCanvas {
       }
     });
 
-    // Tight spiral heart at center
+    // Tight organic velvety spiral heart at center
     ctx.fillStyle = deepCore;
     ctx.beginPath();
-    ctx.arc(0, 0, r * 0.14, 0, Math.PI * 2);
+    ctx.arc(0, 0, r * 0.13, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = lightEdge;
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = 'rgba(255, 214, 226, 0.52)';
+    ctx.lineWidth = Math.max(0.9, r * 0.022);
     ctx.beginPath();
-    ctx.arc(0, 0, r * 0.08, 0.2, Math.PI * 1.6);
+    ctx.arc(0, 0, r * 0.072, 0.35, Math.PI * 1.45);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 230, 238, 0.35)';
+    ctx.beginPath();
+    ctx.arc(r * 0.015, -r * 0.01, r * 0.036, Math.PI * 0.9, Math.PI * 2.1);
     ctx.stroke();
   }
 
@@ -932,17 +936,32 @@ export class BouquetCanvas {
     ctx.scale(grow, grow);
     ctx.globalAlpha = clamp01(p * 1.4);
 
-    // Lower visible green stem bundle emerging beneath the paper cone
+    // Lower visible green stem bundle emerging beneath the paper cone (starts tucked behind wrap)
     ctx.save();
     for (let i = -3; i <= 3; i++) {
       ctx.strokeStyle = i % 2 === 0 ? '#3a5d4e' : '#4f7a65';
       ctx.lineWidth = 6.5;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(i * 4.2, 22);
+      ctx.moveTo(i * 4.2, 68);
       ctx.lineTo(i * 8.5, 138);
       ctx.stroke();
     }
+    ctx.restore();
+
+    // Inner cream-blush collar tucked behind front cone flaps to hide stem convergence cleanly
+    ctx.save();
+    const collarG = ctx.createLinearGradient(0, -68, 0, 72);
+    collarG.addColorStop(0, '#f9e7ea');
+    collarG.addColorStop(1, '#dfc4c9');
+    ctx.fillStyle = collarG;
+    ctx.beginPath();
+    ctx.moveTo(-124, -44);
+    ctx.quadraticCurveTo(0, -18, 124, -44);
+    ctx.lineTo(44, 82);
+    ctx.lineTo(-44, 82);
+    ctx.closePath();
+    ctx.fill();
     ctx.restore();
 
     // Sculpted overlapping front cream-parchment wrapping cone
@@ -958,10 +977,10 @@ export class BouquetCanvas {
     lg.addColorStop(1, '#d8c3ad');
     ctx.fillStyle = lg;
     ctx.beginPath();
-    ctx.moveTo(-148, -32);
-    ctx.quadraticCurveTo(-82, 42, -32, 92);
-    ctx.lineTo(36, 92);
-    ctx.quadraticCurveTo(10, 24, -148, -32);
+    ctx.moveTo(-152, -38);
+    ctx.quadraticCurveTo(-84, 42, -34, 92);
+    ctx.lineTo(42, 92);
+    ctx.quadraticCurveTo(18, 16, -152, -38);
     ctx.fill();
     ctx.strokeStyle = 'rgba(186, 146, 94, 0.25)';
     ctx.lineWidth = 1.2;
@@ -974,10 +993,10 @@ export class BouquetCanvas {
     rg.addColorStop(1, '#cfb7a1');
     ctx.fillStyle = rg;
     ctx.beginPath();
-    ctx.moveTo(152, -30);
-    ctx.quadraticCurveTo(84, 44, 34, 92);
-    ctx.lineTo(-34, 92);
-    ctx.quadraticCurveTo(-18, 22, 152, -30);
+    ctx.moveTo(154, -36);
+    ctx.quadraticCurveTo(86, 44, 34, 92);
+    ctx.lineTo(-40, 92);
+    ctx.quadraticCurveTo(-18, 16, 154, -36);
     ctx.fill();
     ctx.stroke();
 
