@@ -1,11 +1,5 @@
-// Gentle romantic music-box / harp synthesizer using pure Web Audio API
-const CHORDS = [
-  [293.66, 369.99, 440.0, 587.33], // Dmaj
-  [246.94, 293.66, 369.99, 493.88], // Bm
-  [196.0, 246.94, 293.66, 392.0], // Gmaj
-  [220.0, 277.18, 329.63, 440.0], // Amaj
-];
-
+// Audio controller playing Nilüfer - Ta Uzak Yollardan (./assets/song.mp3)
+// plus ultra-subtle complementary harp sparkles on peony interactions.
 const TAP_NOTES = [
   587.33, // D5
   659.25, // E5
@@ -19,11 +13,11 @@ const TAP_NOTES = [
 ];
 
 export class MusicBoxAudio {
-  constructor() {
+  constructor(audioEl) {
+    this.audioEl = audioEl || null;
     this.ctx = null;
     this.enabled = false;
-    this.loopTimer = null;
-    this.step = 0;
+    this.fadeTimer = null;
   }
 
   _ensureCtx() {
@@ -39,76 +33,63 @@ export class MusicBoxAudio {
     return this.ctx;
   }
 
-  _note(freq, offset = 0, duration = 1.65, peak = 0.038) {
-    if (!this.enabled) return;
-    const ctx = this._ensureCtx();
-    if (!ctx) return;
-
-    const t = ctx.currentTime + offset;
-    const osc = ctx.createOscillator();
-    const harmonic = ctx.createOscillator();
-    const hGain = ctx.createGain();
-    const filter = ctx.createBiquadFilter();
-    const gain = ctx.createGain();
-
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(freq, t);
-
-    harmonic.type = 'triangle';
-    harmonic.frequency.setValueAtTime(freq * 2, t);
-    hGain.gain.setValueAtTime(0.14, t);
-
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(2100, t);
-    filter.frequency.exponentialRampToValueAtTime(520, t + duration);
-
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(peak, t + 0.025);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-
-    osc.connect(filter);
-    harmonic.connect(hGain);
-    hGain.connect(filter);
-    filter.connect(gain);
-    gain.connect(ctx.destination);
-
-    osc.start(t);
-    harmonic.start(t);
-    osc.stop(t + duration + 0.05);
-    harmonic.stop(t + duration + 0.05);
-  }
-
-  _startLoop() {
-    if (this.loopTimer) return;
-    const tick = () => {
-      if (!this.enabled) return;
-      const chordIdx = Math.floor(this.step / 4) % CHORDS.length;
-      const arpIdx = this.step % 4;
-      const chord = CHORDS[chordIdx];
-      this._note(chord[arpIdx], 0, 1.9, 0.032);
-      if (arpIdx === 0) {
-        this._note(chord[0] * 0.5, 0.01, 2.4, 0.022);
+  _fadeVolume(target, durationMs = 1300) {
+    if (!this.audioEl) return;
+    if (this.fadeTimer) {
+      clearInterval(this.fadeTimer);
+      this.fadeTimer = null;
+    }
+    const startVol = this.audioEl.volume;
+    const steps = 26;
+    let step = 0;
+    this.fadeTimer = setInterval(() => {
+      step++;
+      const t = step / steps;
+      const v = startVol + (target - startVol) * t;
+      this.audioEl.volume = Math.max(0, Math.min(1, v));
+      if (step >= steps) {
+        clearInterval(this.fadeTimer);
+        this.fadeTimer = null;
+        if (target <= 0.001) {
+          this.audioEl.pause();
+        }
       }
-      this.step++;
-    };
-    tick();
-    this.loopTimer = setInterval(tick, 540);
+    }, Math.max(16, Math.round(durationMs / steps)));
   }
 
-  _stopLoop() {
-    if (this.loopTimer) {
-      clearInterval(this.loopTimer);
-      this.loopTimer = null;
+  /**
+   * Call synchronously inside the user's gift-box click handler so mobile
+   * browsers and WhatsApp WebView permit immediate playback.
+   */
+  startMusic() {
+    this.enabled = true;
+    this._ensureCtx();
+    if (this.audioEl) {
+      this.audioEl.volume = 0.04;
+      const p = this.audioEl.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          this.enabled = false;
+        });
+      }
+      this._fadeVolume(0.85, 1400);
     }
   }
 
   setEnabled(next) {
     this.enabled = Boolean(next);
+    if (!this.audioEl) return this.enabled;
+
     if (this.enabled) {
       this._ensureCtx();
-      this._startLoop();
+      this.audioEl.volume = 0.06;
+      const p = this.audioEl.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {});
+      }
+      this._fadeVolume(0.85, 650);
     } else {
-      this._stopLoop();
+      this._fadeVolume(0, 320);
     }
     return this.enabled;
   }
@@ -117,28 +98,52 @@ export class MusicBoxAudio {
     return this.setEnabled(!this.enabled);
   }
 
+  _note(freq, offset = 0, duration = 0.9, peak = 0.018) {
+    if (!this.enabled) return;
+    const ctx = this._ensureCtx();
+    if (!ctx) return;
+
+    const t = ctx.currentTime + offset;
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, t);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1900, t);
+    filter.frequency.exponentialRampToValueAtTime(520, t + duration);
+
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(peak, t + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc.start(t);
+    osc.stop(t + duration + 0.05);
+  }
+
   playUnsealChord() {
     if (!this.enabled) return;
-    const notes = [293.66, 369.99, 440.0, 587.33, 739.99, 880.0];
-    notes.forEach((hz, i) => {
-      this._note(hz, i * 0.075, 2.1, 0.038);
+    [587.33, 739.99, 880.0].forEach((hz, i) => {
+      this._note(hz, i * 0.065, 1.0, 0.015);
     });
   }
 
   playPetalChime() {
     if (!this.enabled) return;
     const f = TAP_NOTES[Math.floor(Math.random() * TAP_NOTES.length)];
-    this._note(f, 0, 1.1, 0.036);
-    if (Math.random() > 0.45) {
-      this._note(f * 1.25, 0.08, 0.9, 0.02);
-    }
+    this._note(f, 0, 0.85, 0.015);
   }
 
   playPeonyNote(index = 0) {
     if (!this.enabled) return;
     const base = TAP_NOTES[Math.abs(index) % TAP_NOTES.length];
-    this._note(base, 0, 1.45, 0.042);
-    this._note(base * 0.5, 0.04, 1.8, 0.02);
-    this._note(base * 1.5, 0.09, 1.0, 0.018);
+    this._note(base, 0, 1.0, 0.018);
+    this._note(base * 1.5, 0.08, 0.75, 0.01);
   }
 }

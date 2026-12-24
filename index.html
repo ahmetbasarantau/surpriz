@@ -6,16 +6,16 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <title>Sana Küçük Bir Sürpriz ✨</title>
+    <title>Melike'm e ✨</title>
     <meta
       name="description"
-      content="Mührü aç, sana özel bir sürprizim var 💐"
+      content="Pakete dokun, sana küçük bir sürprizim var 💐"
     />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Sana Küçük Bir Sürpriz ✨" />
+    <meta property="og:title" content="Melike'm e ✨" />
     <meta
       property="og:description"
-      content="Mührü aç, sana özel bir sürprizim var 💐"
+      content="Pakete dokun, sana küçük bir sürprizim var 💐"
     />
     <meta name="theme-color" content="#191118" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -24,9 +24,17 @@
       href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=4" />
+    <link rel="stylesheet" href="./styles.css?v=5" />
   </head>
   <body>
+    <audio
+      id="bg-music"
+      src="./assets/song.mp3"
+      preload="auto"
+      loop
+      playsinline
+    ></audio>
+
     <main class="stage-root">
       <!-- Full-screen bouquet & falling petal canvas -->
       <canvas
@@ -37,68 +45,55 @@
       <!-- Subtle vignette overlay for cinematic candlelight depth -->
       <div class="vignette" aria-hidden="true"></div>
 
-      <!-- ACT 1: Wax-Sealed Envelope -->
+      <!-- ACT 1: Luxury Gift Box (opens directly on tap) -->
       <section
-        id="envelope-stage"
-        class="envelope-stage"
-        aria-label="Mühürlü mektup"
+        id="gift-stage"
+        class="gift-stage"
+        aria-label="Melike'm e hediye paketi"
       >
-        <p class="envelope-whisper">Sana küçük bir sürprizim var...</p>
+        <p class="gift-dedication">Melike'm e</p>
 
         <button
           type="button"
-          id="envelope-btn"
-          class="envelope-wrap"
-          aria-label="Mührü aç ve sürprizi gör"
+          id="gift-btn"
+          class="gift-wrap"
+          aria-label="Hediye paketini aç"
         >
-          <div class="envelope-shadow"></div>
-          <div class="envelope">
-            <!-- Envelope back interior -->
-            <div class="env-back"></div>
+          <div class="gift-shadow" aria-hidden="true"></div>
+          <div class="gift-inner-glow" aria-hidden="true"></div>
 
-            <!-- Letter peeking inside -->
-            <div class="env-letter">
-              <span class="env-letter-line short"></span>
-              <span class="env-letter-line"></span>
-              <span class="env-letter-line med"></span>
-              <span class="env-letter-flourish">❧</span>
+          <!-- Gift Box Base -->
+          <div class="gift-body">
+            <div class="gift-body-trim" aria-hidden="true"></div>
+            <div class="gift-ribbon-v" aria-hidden="true"></div>
+            <div class="gift-ribbon-h" aria-hidden="true"></div>
+
+            <!-- Delicate embossed hanging gift tag -->
+            <div class="gift-tag" aria-hidden="true">
+              <span class="gift-tag-string"></span>
+              <span class="gift-tag-card">
+                <span class="gift-tag-ornament">❧</span>
+                <span class="gift-tag-text">Melike'm e</span>
+              </span>
             </div>
+          </div>
 
-            <!-- Side & bottom folded flaps -->
-            <div class="env-flap-left"></div>
-            <div class="env-flap-right"></div>
-            <div class="env-flap-bottom"></div>
-
-            <!-- Top animated triangular flap -->
-            <div class="env-flap-top">
-              <div class="env-flap-trim"></div>
-            </div>
-
-            <!-- Burgundy sculpted wax seal -->
-            <div class="wax-seal" aria-hidden="true">
-              <div class="wax-seal-ring">
-                <svg viewBox="0 0 36 36" class="wax-crest" fill="none">
-                  <path
-                    d="M18 28.5C18 28.5 7.5 21.8 7.5 14.2C7.5 10.6 10.3 8 13.7 8C15.8 8 17.3 9.1 18 10.5C18.7 9.1 20.2 8 22.3 8C25.7 8 28.5 10.6 28.5 14.2C28.5 21.8 18 28.5 18 28.5Z"
-                    fill="currentColor"
-                    fill-opacity="0.88"
-                  />
-                  <path
-                    d="M18 11.2V26.5M14.2 15.2C15.6 15.8 16.9 16.8 18 18.2M21.8 15.2C20.4 15.8 19.1 16.8 18 18.2"
-                    stroke="rgba(255,224,200,0.65)"
-                    stroke-width="0.9"
-                    stroke-linecap="round"
-                  />
-                </svg>
-              </div>
-              <span class="wax-shimmer"></span>
+          <!-- Overhanging Beveled Lid + Sculpted Satin Bow -->
+          <div class="gift-lid">
+            <div class="gift-lid-ribbon" aria-hidden="true"></div>
+            <div class="gift-bow" aria-hidden="true">
+              <span class="bow-loop bow-loop-left"></span>
+              <span class="bow-loop bow-loop-right"></span>
+              <span class="bow-loop bow-loop-inner-l"></span>
+              <span class="bow-loop bow-loop-inner-r"></span>
+              <span class="bow-tail bow-tail-left"></span>
+              <span class="bow-tail bow-tail-right"></span>
+              <span class="bow-knot"></span>
             </div>
           </div>
         </button>
 
-        <button type="button" id="unseal-cta" class="unseal-cta">
-          Mührü Aç ✨
-        </button>
+        <p class="gift-hint">Pakete dokun ✨</p>
       </section>
 
       <!-- ACT 2: Living Peony Bouquet & Real Pinned Poem Card -->
@@ -109,7 +104,7 @@
         hidden
       >
         <p class="tap-hint" id="tap-hint">
-          Şakayıklara dokun veya nota tıkla ✨
+          Buketi salla, şakayıklara dokun veya nota tıkla ✨
         </p>
 
         <!-- Single real embossed linen poem card: starts scaled down & pinned on the bouquet,
@@ -195,6 +190,6 @@
       </section>
     </main>
 
-    <script type="module" src="./main.js?v=4"></script>
+    <script type="module" src="./main.js?v=5"></script>
   </body>
 </html>

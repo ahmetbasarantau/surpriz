@@ -517,6 +517,8 @@ export class BouquetCanvas {
         lastX: e.clientX,
         lastY: e.clientY,
         travel: 0,
+        shakeAccum: 0,
+        lastShakePetalAt: 0,
         inside: (() => {
           const { nx, ny } = this._screenToNorm(e.clientX, e.clientY);
           return nx >= 0.02 && nx <= 0.98 && ny >= 0.02 && ny <= 0.96;
@@ -530,22 +532,64 @@ export class BouquetCanvas {
 
       if (!this.blooming) return;
 
-      // Active tactile drag-to-cradle bouquet gently
+      // Active tactile drag-to-cradle & continuous petal shedding while shaking!
       if (this.dragState) {
         const dx = e.clientX - this.dragState.startX;
         const dy = e.clientY - this.dragState.startY;
-        this.dragState.travel += Math.hypot(
-          e.clientX - this.dragState.lastX,
-          e.clientY - this.dragState.lastY
-        );
+        const stepX = e.clientX - this.dragState.lastX;
+        const stepY = e.clientY - this.dragState.lastY;
+        const stepDist = Math.hypot(stepX, stepY);
+        this.dragState.travel += stepDist;
         this.dragState.lastX = e.clientX;
         this.dragState.lastY = e.clientY;
 
         if (this.dragState.inside && this.dragState.travel > 8) {
-          this.dragOffsetX = Math.max(-24, Math.min(24, dx * 0.22));
-          this.dragOffsetY = Math.max(-16, Math.min(16, dy * 0.16));
-          this.tiltPos = Math.max(-0.14, Math.min(0.14, dx * 0.0014));
+          this.dragOffsetX = Math.max(-34, Math.min(34, dx * 0.28));
+          this.dragOffsetY = Math.max(-20, Math.min(20, dy * 0.18));
+          this.tiltPos = Math.max(-0.22, Math.min(0.22, dx * 0.002));
           this.tiltVel = 0;
+
+          // Continuously shed broad curved taç yaprak as you shake the bouquet!
+          this.dragState.shakeAccum += stepDist;
+          const nowShake = performance.now();
+          if (
+            this.dragState.shakeAccum >= 26 &&
+            nowShake - this.dragState.lastShakePetalAt > 55
+          ) {
+            this.dragState.shakeAccum -= 26;
+            this.dragState.lastShakePetalAt = nowShake;
+            const shedCount = 1 + (Math.random() > 0.45 ? 1 : 0);
+            for (let i = 0; i < shedCount; i++) {
+              const p =
+                this.peonies[Math.floor(Math.random() * this.peonies.length)];
+              const pt = this._localToScreen(p.nx, p.ny);
+              p.swellVel += 0.42;
+              this._spawnSingleFallingPetal(
+                pt.x + (Math.random() - 0.5) * 30,
+                pt.y + (Math.random() - 0.5) * 20,
+                {
+                  vx: Math.max(-95, Math.min(95, -stepX * 2.2)) + (Math.random() - 0.5) * 28,
+                  vy: 38 + Math.random() * 44,
+                  size: 11 + Math.random() * 9,
+                  swayAmp: 38 + Math.random() * 26,
+                  life: 3.6 + Math.random() * 1.6,
+                }
+              );
+            }
+            if (Math.random() > 0.45) {
+              const sp = this.peonies[Math.floor(Math.random() * this.peonies.length)];
+              const spt = this._localToScreen(sp.nx, sp.ny);
+              this.sparkles.push({
+                x: spt.x + (Math.random() - 0.5) * 32,
+                y: spt.y + (Math.random() - 0.5) * 20,
+                vx: (Math.random() - 0.5) * 24,
+                vy: -(18 + Math.random() * 28),
+                size: 1.6 + Math.random() * 2.2,
+                age: 0,
+                life: 0.9 + Math.random() * 0.5,
+              });
+            }
+          }
         }
       }
 
@@ -603,10 +647,33 @@ export class BouquetCanvas {
       }
     };
 
+    this._onDeviceMotion = (e) => {
+      if (!this.blooming) return;
+      const acc = e.accelerationIncludingGravity;
+      if (!acc) return;
+      const mag = Math.hypot(acc.x || 0, acc.y || 0);
+      const now = performance.now();
+      if (mag > 18 && now - (this._lastMotionShake || 0) > 380) {
+        this._lastMotionShake = now;
+        this.tiltVel += (Math.random() > 0.5 ? 1 : -1) * 0.45;
+        this.bounceVel += 0.3;
+        for (let i = 0; i < 4; i++) {
+          const p = this.peonies[Math.floor(Math.random() * this.peonies.length)];
+          const pt = this._localToScreen(p.nx, p.ny);
+          this._spawnSingleFallingPetal(pt.x, pt.y, {
+            vx: (Math.random() - 0.5) * 44,
+            vy: 36 + Math.random() * 42,
+            size: 11 + Math.random() * 9,
+          });
+        }
+      }
+    };
+
     this.canvas.addEventListener('pointerdown', this._onPointerDown);
     window.addEventListener('pointermove', this._onMove, { passive: true });
     window.addEventListener('pointerup', this._onPointerUp);
     window.addEventListener('pointercancel', this._onPointerUp);
+    window.addEventListener('devicemotion', this._onDeviceMotion, { passive: true });
   }
 
   _drawGlowAura(ctx, cx, cy, size, alpha) {
@@ -1035,5 +1102,8 @@ export class BouquetCanvas {
     window.removeEventListener('pointermove', this._onMove);
     window.removeEventListener('pointerup', this._onPointerUp);
     window.removeEventListener('pointercancel', this._onPointerUp);
+    if (this._onDeviceMotion) {
+      window.removeEventListener('devicemotion', this._onDeviceMotion);
+    }
   }
 }

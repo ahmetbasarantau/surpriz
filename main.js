@@ -1,9 +1,9 @@
-import { BouquetCanvas } from './bouquet.js?v=4';
-import { MusicBoxAudio } from './audio.js?v=4';
+import { BouquetCanvas } from './bouquet.js?v=5';
+import { MusicBoxAudio } from './audio.js?v=5';
 
-const envelopeStage = document.getElementById('envelope-stage');
-const envelopeBtn = document.getElementById('envelope-btn');
-const unsealCta = document.getElementById('unseal-cta');
+const giftStage = document.getElementById('gift-stage');
+const giftBtn = document.getElementById('gift-btn');
+const bgMusic = document.getElementById('bg-music');
 
 const bouquetStage = document.getElementById('bouquet-stage');
 const poemCard = document.getElementById('poem-card');
@@ -16,16 +16,19 @@ const showerBtn = document.getElementById('shower-btn');
 const audioBtn = document.getElementById('audio-btn');
 
 const canvas = document.getElementById('bouquet-canvas');
-const audio = new MusicBoxAudio();
+const audio = new MusicBoxAudio(bgMusic);
 
 let opened = false;
 let noteOpen = false;
 let interactedOnce = false;
 
-// Live anchor reported by BouquetCanvas every frame
-const noteAnchor = { x: window.innerWidth * 0.56, y: window.innerHeight * 0.62, rotDeg: 0, visible: false };
+const noteAnchor = {
+  x: window.innerWidth * 0.56,
+  y: window.innerHeight * 0.62,
+  rotDeg: 0,
+  visible: false,
+};
 
-// Smooth animated state of the SINGLE real poem card
 const cardAnim = {
   initialized: false,
   x: 0,
@@ -93,7 +96,6 @@ function updateCardFrame(ts) {
     cardAnim.rot = target.rot;
     cardAnim.initialized = true;
   } else {
-    // Tight follow when tucked onto the swaying bouquet; silky glide when flying to the side!
     const rate = noteOpen ? 7.2 : 9.4;
     const smooth = 1 - Math.exp(-rate * dt);
     cardAnim.x = lerp(cardAnim.x, target.x, smooth);
@@ -114,8 +116,6 @@ const bouquet = new BouquetCanvas(canvas, {
   onBloomTap: (peonyIndex) => {
     if (typeof audio.playPeonyNote === 'function') {
       audio.playPeonyNote(peonyIndex);
-    } else {
-      audio.playPetalChime();
     }
     if (!interactedOnce) {
       interactedOnce = true;
@@ -123,7 +123,10 @@ const bouquet = new BouquetCanvas(canvas, {
     }
   },
   onSwipeRelease: () => {
-    audio.playUnsealChord();
+    if (!interactedOnce) {
+      interactedOnce = true;
+      tapHint.classList.add('is-faded');
+    }
   },
   onNoteAnchorUpdate: ({ x, y, rotDeg, visible }) => {
     noteAnchor.x = x;
@@ -158,32 +161,26 @@ function setNoteState(open) {
 
   toggleCardBtn.setAttribute('aria-pressed', noteOpen ? 'true' : 'false');
   toggleCardLabel.textContent = noteOpen ? 'Notu İliştir' : 'Notu Oku 💌';
-
-  if (noteOpen) {
-    audio.playUnsealChord();
-  } else {
-    audio.playPetalChime();
-  }
 }
 
-function openSurprise() {
+function openGift() {
   if (opened) return;
   opened = true;
 
-  audio.setEnabled(true);
+  // Start Nilüfer - Ta Uzak Yollardan synchronously inside the click gesture
+  audio.startMusic();
   updateAudioUi(true);
-  audio.playUnsealChord();
 
-  const rect = envelopeBtn.getBoundingClientRect();
+  const rect = giftBtn.getBoundingClientRect();
   const sx = rect.left + rect.width * 0.5;
-  const sy = rect.top + rect.height * 0.55;
+  const sy = rect.top + rect.height * 0.34;
   bouquet.spawnSealSparkles(sx, sy);
   bouquet.triggerOpeningPetalFall();
 
-  envelopeStage.classList.add('is-opening');
+  giftStage.classList.add('is-opening');
 
   setTimeout(() => {
-    envelopeStage.classList.add('is-leaving');
+    giftStage.classList.add('is-leaving');
     bouquetStage.hidden = false;
     bouquet.startBloom();
     requestAnimationFrame(() => {
@@ -191,15 +188,13 @@ function openSurprise() {
     });
 
     setTimeout(() => {
-      envelopeStage.style.display = 'none';
+      giftStage.style.display = 'none';
     }, 900);
-  }, 540);
+  }, 560);
 }
 
-envelopeBtn.addEventListener('click', openSurprise);
-unsealCta.addEventListener('click', openSurprise);
+giftBtn.addEventListener('click', openGift);
 
-// Clicking the REAL miniature card tucked on the bouquet lifts & slides it to the side
 poemCard.addEventListener('click', (e) => {
   e.stopPropagation();
   if (!noteOpen) {
@@ -241,7 +236,6 @@ window.addEventListener('keydown', (e) => {
 
 showerBtn.addEventListener('click', () => {
   bouquet.triggerPetalShower();
-  audio.playUnsealChord();
 });
 
 audioBtn.addEventListener('click', () => {
