@@ -60,7 +60,9 @@ function openSurprise() {
   const rect = envelopeBtn.getBoundingClientRect();
   const sx = rect.left + rect.width * 0.5;
   const sy = rect.top + rect.height * 0.55;
-  bouquet.spawnBurstAt(sx, sy, 34);
+  bouquet.spawnBurstAt(sx, sy, 36);
+  // Immediately release a lush cascading shower of peony petals from the top
+  bouquet.triggerOpeningPetalFall();
 
   envelopeStage.classList.add('is-opening');
 
