@@ -6,7 +6,17 @@ const CHORDS = [
   [220.0, 277.18, 329.63, 440.0], // Amaj
 ];
 
-const TAP_NOTES = [587.33, 659.25, 739.99, 880.0, 987.77, 1174.66];
+const TAP_NOTES = [
+  587.33, // D5
+  659.25, // E5
+  739.99, // F#5
+  880.0, // A5
+  987.77, // B5
+  1174.66, // D6
+  880.0, // A5
+  739.99, // F#5
+  659.25, // E5
+];
 
 export class MusicBoxAudio {
   constructor() {
@@ -122,5 +132,13 @@ export class MusicBoxAudio {
     if (Math.random() > 0.45) {
       this._note(f * 1.25, 0.08, 0.9, 0.02);
     }
+  }
+
+  playPeonyNote(index = 0) {
+    if (!this.enabled) return;
+    const base = TAP_NOTES[Math.abs(index) % TAP_NOTES.length];
+    this._note(base, 0, 1.45, 0.042);
+    this._note(base * 0.5, 0.04, 1.8, 0.02);
+    this._note(base * 1.5, 0.09, 1.0, 0.018);
   }
 }

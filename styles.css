@@ -378,7 +378,7 @@ body {
 }
 
 /* ============================================
-   ACT 2: BOUQUET & TUCKED EXPANDABLE NOTE
+   ACT 2: BOUQUET & SINGLE REAL PINNED POEM CARD
    ============================================ */
 .bouquet-stage {
   position: absolute;
@@ -406,7 +406,7 @@ body {
   font-weight: 500;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: rgba(252, 236, 222, 0.72);
+  color: rgba(252, 236, 222, 0.74);
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
   white-space: nowrap;
   pointer-events: none;
@@ -417,136 +417,14 @@ body {
   opacity: 0;
 }
 
-/* Charming Florist Mini-Note Physically Tucked onto the Bouquet */
-.attached-note {
-  position: absolute;
+/* Single Unified Real Linen Poem Card (flies between bouquet pin & side reading spot) */
+.poem-card {
+  position: fixed;
   left: 0;
   top: 0;
-  width: 112px;
-  height: 74px;
-  padding: 5px;
-  border: none;
-  border-radius: 6px;
-  background: linear-gradient(155deg, #fffaf3 0%, #f1e3d1 100%);
-  box-shadow: 0 12px 26px rgba(10, 2, 10, 0.52),
-    0 0 0 1px rgba(186, 146, 94, 0.45),
-    0 0 24px rgba(255, 224, 194, 0.24);
-  cursor: pointer;
-  pointer-events: auto;
-  opacity: 0;
-  transform-origin: center center;
-  transform: translate3d(-999px, -999px, 0);
-  transition: opacity 0.45s ease, box-shadow 0.25s ease;
-  z-index: 9;
-  will-change: transform, opacity;
-  animation: noteAura 3.0s ease-in-out infinite;
-}
-
-.attached-note.is-shown {
-  opacity: 1;
-}
-
-.attached-note:hover {
-  box-shadow: 0 16px 34px rgba(10, 2, 10, 0.6),
-    0 0 0 1.2px rgba(186, 146, 94, 0.75),
-    0 0 30px rgba(255, 224, 194, 0.42);
-}
-
-.note-pin {
-  position: absolute;
-  top: -6px;
-  left: 50%;
-  width: 14px;
-  height: 14px;
-  transform: translateX(-50%);
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #d95a78 0%, #982442 62%, #661329 100%);
-  box-shadow: 0 3px 6px rgba(20, 2, 10, 0.5),
-    inset 0 1px 2px rgba(255, 214, 224, 0.45);
-}
-
-.note-inner {
-  width: 100%;
-  height: 100%;
-  border-radius: 3px;
-  border: 1px solid rgba(186, 146, 94, 0.42);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-  color: #4d2230;
-}
-
-.note-flourish {
-  font-family: var(--font-serif);
-  font-size: 0.92rem;
-  line-height: 1;
-  color: #a8764c;
-}
-
-.note-label {
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-weight: 600;
-  font-size: 1.05rem;
-  line-height: 1.1;
-  letter-spacing: 0.01em;
-  color: #541d2e;
-}
-
-@media (max-width: 520px) {
-  .attached-note {
-    width: 96px;
-    height: 64px;
-  }
-
-  .note-label {
-    font-size: 0.94rem;
-  }
-}
-
-@keyframes noteAura {
-  0%,
-  100% {
-    filter: brightness(1);
-  }
-  50% {
-    filter: brightness(1.06);
-  }
-}
-
-/* Expandable Centered Linen Poem Card Overlay */
-.note-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 24;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  background: rgba(12, 6, 14, 0.52);
-  backdrop-filter: blur(7px);
-  -webkit-backdrop-filter: blur(7px);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.4s ease;
-}
-
-.note-overlay[hidden] {
-  display: none;
-}
-
-.note-overlay.is-open {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.poem-card {
-  position: relative;
-  width: min(92vw, 430px);
+  width: min(410px, 38vw);
+  padding: 34px 36px 30px;
   border-radius: 20px;
-  padding: 36px 34px 32px;
   background: linear-gradient(
     158deg,
     rgba(253, 248, 240, 0.98) 0%,
@@ -554,19 +432,71 @@ body {
     rgba(239, 226, 212, 0.97) 100%
   );
   color: var(--paper-ink);
-  border: 1px solid rgba(255, 250, 244, 0.88);
-  box-shadow: 0 30px 72px rgba(6, 1, 8, 0.58),
+  border: 1px solid rgba(255, 250, 244, 0.9);
+  box-shadow: 0 26px 62px rgba(6, 1, 8, 0.52),
     inset 0 0 0 1px rgba(186, 146, 94, 0.34),
-    inset 0 0 32px rgba(210, 182, 152, 0.25);
-  transform: scale(0.42) translateY(54px) rotate(-6deg);
+    inset 0 0 30px rgba(210, 182, 152, 0.24);
+  transform-origin: center center;
+  transform: translate3d(-9999px, -9999px, 0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  will-change: transform, opacity;
+  pointer-events: auto;
   opacity: 0;
-  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.38s ease;
+  z-index: 14;
+  transition: opacity 0.45s ease, box-shadow 0.35s ease, filter 0.25s ease;
 }
 
-.note-overlay.is-open .poem-card {
-  transform: scale(1) translateY(0) rotate(0deg);
+.poem-card.is-visible {
   opacity: 1;
+}
+
+.poem-card.is-tucked {
+  cursor: pointer;
+  box-shadow: 0 20px 38px rgba(8, 2, 10, 0.58),
+    0 0 32px rgba(255, 224, 194, 0.32),
+    inset 0 0 0 1.4px rgba(186, 146, 94, 0.5),
+    inset 0 0 24px rgba(210, 182, 152, 0.24);
+}
+
+.poem-card.is-tucked:hover {
+  filter: brightness(1.04);
+  box-shadow: 0 24px 44px rgba(8, 2, 10, 0.62),
+    0 0 42px rgba(255, 224, 194, 0.46),
+    inset 0 0 0 1.6px rgba(186, 146, 94, 0.72);
+}
+
+.poem-card.is-expanded {
+  cursor: default;
+}
+
+/* Sculpted burgundy wax pin holding the real mini-card on the bouquet */
+.note-pin {
+  position: absolute;
+  top: -15px;
+  left: 50%;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  transform: translateX(-50%) scale(1);
+  background: radial-gradient(
+    circle at 34% 28%,
+    #e05f7d 0%,
+    #a12646 56%,
+    #661228 100%
+  );
+  box-shadow: 0 8px 16px rgba(16, 2, 8, 0.58),
+    inset 0 2px 5px rgba(255, 218, 228, 0.48),
+    inset 0 -3px 6px rgba(32, 4, 14, 0.45);
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 0.3s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 3;
+}
+
+.poem-card.is-expanded .note-pin {
+  opacity: 0;
+  transform: translateX(-50%) scale(0.35);
 }
 
 .note-close-btn {
@@ -576,17 +506,24 @@ body {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  border: 1px solid rgba(168, 124, 84, 0.3);
-  background: rgba(255, 250, 244, 0.72);
+  border: 1px solid rgba(168, 124, 84, 0.32);
+  background: rgba(255, 250, 244, 0.76);
   color: #5c3c36;
   font-size: 1.25rem;
   line-height: 1;
   cursor: pointer;
-  z-index: 2;
+  z-index: 4;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.2s ease, transform 0.2s ease;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease, background 0.2s ease, transform 0.2s ease;
+}
+
+.poem-card.is-expanded .note-close-btn {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .note-close-btn:hover {
@@ -641,11 +578,11 @@ body {
 }
 
 .card-divider.top {
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 
 .card-divider.bottom {
-  margin-top: 18px;
+  margin-top: 16px;
 }
 
 .divider-line {
@@ -667,28 +604,19 @@ body {
 .poem-lines {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
   text-align: center;
 }
 
 .poem-line {
   font-family: var(--font-serif);
   font-style: italic;
-  font-weight: 500;
-  font-size: clamp(1.2rem, 2.5vw, 1.48rem);
+  font-weight: 600;
+  font-size: clamp(1.22rem, 2.2vw, 1.46rem);
   line-height: 1.38;
-  color: #2f2321;
-  opacity: 0;
-  transform: translateY(10px);
-  filter: blur(2px);
-  transition: opacity 0.85s ease, transform 0.85s cubic-bezier(0.22, 1, 0.36, 1),
-    filter 0.75s ease;
-}
-
-.poem-line.is-shown {
-  opacity: 1;
-  transform: translateY(0);
-  filter: blur(0);
+  color: #2c1e1d;
+  opacity: 0.96;
+  transition: color 0.35s ease;
 }
 
 .poem-line-final {
@@ -697,27 +625,28 @@ body {
   color: #6b1d34;
 }
 
-@media (max-width: 520px) {
+@media (max-width: 859px) {
   .poem-card {
-    padding: 30px 22px 26px;
+    width: min(92vw, 396px);
+    padding: 20px 20px 18px;
     border-radius: 18px;
   }
 
   .card-divider.top {
-    margin-bottom: 14px;
+    margin-bottom: 11px;
   }
 
   .card-divider.bottom {
-    margin-top: 14px;
+    margin-top: 11px;
   }
 
   .poem-lines {
-    gap: 8px;
+    gap: 5px;
   }
 
   .poem-line {
-    font-size: clamp(1.12rem, 4.6vw, 1.28rem);
-    line-height: 1.36;
+    font-size: clamp(1.08rem, 4.4vw, 1.24rem);
+    line-height: 1.34;
   }
 }
 

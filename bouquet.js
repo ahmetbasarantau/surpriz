@@ -31,7 +31,7 @@ const FLOWER_PETALS = [
 ];
 
 // Normalized hotspot coordinates matching actual peonies in assets/bouquet.webp
-const PEONY_HOTSPOTS = [
+const PEONY_HOTSPOTS_RAW = [
   { nx: 0.52, ny: 0.17, nr: 0.105 }, // top-center ivory
   { nx: 0.36, ny: 0.27, nr: 0.11 }, // upper-left blush
   { nx: 0.51, ny: 0.32, nr: 0.11 }, // center ivory
@@ -43,14 +43,15 @@ const PEONY_HOTSPOTS = [
   { nx: 0.78, ny: 0.41, nr: 0.09 }, // far-right pale blush
 ];
 
-// Anchor position where the miniature florist note tucks onto the right cream linen fold
-const NOTE_ANCHOR_NORM = { nx: 0.64, ny: 0.72 };
+// Anchor position where the real miniature poem card tucks onto the bouquet's linen fold
+const NOTE_ANCHOR_NORM = { nx: 0.65, ny: 0.72 };
 
 export class BouquetCanvas {
-  constructor(canvas, { onBloomTap, onNoteAnchorUpdate } = {}) {
+  constructor(canvas, { onBloomTap, onSwipeRelease, onNoteAnchorUpdate } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.onBloomTap = onBloomTap || (() => {});
+    this.onSwipeRelease = onSwipeRelease || (() => {});
     this.onNoteAnchorUpdate = onNoteAnchorUpdate || (() => {});
 
     this.width = window.innerWidth;
@@ -62,7 +63,20 @@ export class BouquetCanvas {
     this.blooming = false;
     this.bloomTime = 0;
     this.noteExpanded = false;
-    this.dimMix = 0;
+
+    // Live per-peony state + cached soft-feathered sprites from bouquet.webp
+    this.peonies = PEONY_HOTSPOTS_RAW.map((h, idx) => ({
+      ...h,
+      idx,
+      sprite: null,
+      spriteFracW: 0,
+      spriteFracH: 0,
+      swellPos: 0,
+      swellVel: 0,
+      glow: 0,
+      hoverGlow: 0,
+      hoverTarget: 0,
+    }));
 
     // Preload transparent peony bouquet artwork
     this.imgLoaded = false;
@@ -74,6 +88,7 @@ export class BouquetCanvas {
       if (this.img.naturalHeight > 0) {
         this.imgAspect = this.img.naturalWidth / this.img.naturalHeight;
       }
+      this._buildPeonySprites();
       this._computeLayout();
     };
     this.img.src = './assets/bouquet.webp';
@@ -86,11 +101,14 @@ export class BouquetCanvas {
     this.drawH = 460;
     this.targetDrawH = 460;
 
-    // Tactile hand-held tilt & gentle breath spring physics
+    // Tactile drag-to-cradle & spring physics
     this.bouncePos = 0;
     this.bounceVel = 0;
     this.tiltPos = 0;
     this.tiltVel = 0;
+    this.dragOffsetX = 0;
+    this.dragOffsetY = 0;
+    this.dragState = null;
 
     // Subtle pointer parallax + hover shimmer throttle
     this.parallaxX = 0;
@@ -108,7 +126,6 @@ export class BouquetCanvas {
     this.frontPetals = [];
     this.fallingPetals = [];
     this.sparkles = [];
-    this.bloomGlows = [];
     this.fragranceRings = [];
 
     this._initParticles();
@@ -118,11 +135,55 @@ export class BouquetCanvas {
     this._raf = requestAnimationFrame((ts) => this._frame(ts));
   }
 
+  /**
+   * Extracts a soft-feathered circular sprite for each real peony bloom from
+   * assets/bouquet.webp so tapping or hovering makes the actual photographed
+   * peony physically swell, bloom open, and breathe back seamlessly.
+   */
+  _buildPeonySprites() {
+    const iw = this.img.naturalWidth;
+    const ih = this.img.naturalHeight;
+    if (!iw || !ih) return;
+
+    for (const p of this.peonies) {
+      const size = Math.max(96, Math.round(p.nr * 2.5 * iw));
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const sctx = c.getContext('2d');
+
+      const sx = p.nx * iw - size * 0.5;
+      const sy = p.ny * ih - size * 0.5;
+      sctx.drawImage(this.img, sx, sy, size, size, 0, 0, size, size);
+
+      // Soft radial alpha feathering so the swelling bloom melts cleanly over base image
+      sctx.globalCompositeOperation = 'destination-in';
+      const mg = sctx.createRadialGradient(
+        size * 0.5,
+        size * 0.5,
+        size * 0.22,
+        size * 0.5,
+        size * 0.5,
+        size * 0.49
+      );
+      mg.addColorStop(0, 'rgba(255,255,255,1)');
+      mg.addColorStop(0.62, 'rgba(255,255,255,0.92)');
+      mg.addColorStop(0.84, 'rgba(255,255,255,0.42)');
+      mg.addColorStop(1, 'rgba(255,255,255,0)');
+      sctx.fillStyle = mg;
+      sctx.fillRect(0, 0, size, size);
+      sctx.globalCompositeOperation = 'source-over';
+
+      p.sprite = c;
+      p.spriteFracW = size / iw;
+      p.spriteFracH = size / ih;
+    }
+  }
+
   _initParticles() {
     const rng = seededRng(55992);
 
-    // Ambient warm golden candlelight bokeh
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 42; i++) {
       this.bokeh.push({
         x: rng(),
         y: rng(),
@@ -135,12 +196,10 @@ export class BouquetCanvas {
       });
     }
 
-    // Soft background plane drifting taç yaprak
     for (let i = 0; i < 14; i++) {
       this.backPetals.push(this._makeAmbientPetal(rng, true));
     }
 
-    // Delicate foreground plane drifting taç yaprak
     for (let i = 0; i < 18; i++) {
       this.frontPetals.push(this._makeAmbientPetal(rng, false));
     }
@@ -170,21 +229,29 @@ export class BouquetCanvas {
     const h = this.height;
     const isDesktop = w >= 860;
 
-    if (isDesktop) {
-      this.targetAnchorX = w * 0.5;
-      this.targetAnchorY = h * 0.475;
-      const maxHByHeight = h * 0.82;
-      const maxHByWidth = (w * 0.56) / this.imgAspect;
-      this.targetDrawH = Math.min(maxHByHeight, maxHByWidth, 700);
+    if (!this.noteExpanded) {
+      if (isDesktop) {
+        this.targetAnchorX = w * 0.5;
+        this.targetAnchorY = h * 0.475;
+        this.targetDrawH = Math.min(h * 0.82, (w * 0.56) / this.imgAspect, 700);
+      } else {
+        this.targetAnchorX = w * 0.5;
+        this.targetAnchorY = h * 0.455;
+        this.targetDrawH = Math.min(h * 0.72, (w * 0.94) / this.imgAspect);
+      }
     } else {
-      // Mobile: full centered peony bouquet with generous margin above the bottom bar
-      this.targetAnchorX = w * 0.5;
-      this.targetAnchorY = h * 0.455;
-      const maxHByHeight = h * 0.72;
-      const maxHByWidth = (w * 0.94) / this.imgAspect;
-      this.targetDrawH = Math.min(maxHByHeight, maxHByWidth);
+      // Side-by-side layout when real poem card glides off the bouquet!
+      if (isDesktop) {
+        this.targetAnchorX = w * 0.34;
+        this.targetAnchorY = h * 0.49;
+        this.targetDrawH = Math.min(h * 0.8, (w * 0.44) / this.imgAspect, 660);
+      } else {
+        this.targetAnchorX = w * 0.5;
+        this.targetAnchorY = h * 0.335;
+        this.targetDrawH = Math.min(h * 0.52, (w * 0.88) / this.imgAspect);
+      }
     }
-    this.targetDrawH = Math.max(this.targetDrawH, 240);
+    this.targetDrawH = Math.max(this.targetDrawH, 220);
   }
 
   _resize() {
@@ -202,6 +269,7 @@ export class BouquetCanvas {
 
   setNoteExpanded(expanded) {
     this.noteExpanded = Boolean(expanded);
+    this._computeLayout();
   }
 
   startBloom() {
@@ -210,9 +278,6 @@ export class BouquetCanvas {
     this._computeLayout();
   }
 
-  /**
-   * Subtle golden sparkle release from the breaking wax seal.
-   */
   spawnSealSparkles(x, y) {
     for (let i = 0; i < 24; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -229,10 +294,6 @@ export class BouquetCanvas {
     }
   }
 
-  /**
-   * Dreamy cascading fall of broad, cupped flower petals (taç yaprak)
-   * triggered immediately on clicking "Mührü Aç ✨".
-   */
   triggerOpeningPetalFall() {
     const count = 72;
     for (let i = 0; i < count; i++) {
@@ -333,118 +394,219 @@ export class BouquetCanvas {
     };
   }
 
-  _isInsideBouquet(sx, sy) {
+  _findClosestPeony(nx, ny) {
+    let best = null;
+    let bestD = Infinity;
+    for (const p of this.peonies) {
+      const d = Math.hypot(nx - p.nx, ny - p.ny);
+      if (d < bestD) {
+        bestD = d;
+        best = p;
+      }
+    }
+    return { peony: best, dist: bestD };
+  }
+
+  _triggerPeonyBloom(sx, sy) {
     const { nx, ny } = this._screenToNorm(sx, sy);
-    return nx >= 0.04 && nx <= 0.96 && ny >= 0.05 && ny <= 0.95;
+    const inside = nx >= 0.02 && nx <= 0.98 && ny >= 0.02 && ny <= 0.96;
+    const { peony } = this._findClosestPeony(nx, ny);
+
+    if (inside && peony) {
+      // Make THAT exact photographed peony swell open & glow warmly!
+      peony.swellVel += 1.95;
+      peony.glow = 1.0;
+
+      // Sympathetic gentle pulse on neighboring peonies
+      for (const other of this.peonies) {
+        if (other === peony) continue;
+        const dist = Math.hypot(other.nx - peony.nx, other.ny - peony.ny);
+        if (dist < 0.28) {
+          other.swellVel += 0.52 * (1 - dist / 0.28);
+          other.glow = Math.max(other.glow, 0.35);
+        }
+      }
+
+      const pt = this._localToScreen(peony.nx, peony.ny);
+
+      // Tactile whole-bouquet tilt & gentle breath lean
+      this.tiltVel += (nx - 0.5) * 0.42;
+      this.bounceVel += 0.34;
+
+      // Double concentric champagne-gold fragrance halo
+      this.fragranceRings.push({
+        x: pt.x,
+        y: pt.y,
+        age: 0,
+        life: 0.95,
+        maxR: 68,
+        delay: 0,
+        alpha: 0.58,
+      });
+      this.fragranceRings.push({
+        x: pt.x,
+        y: pt.y,
+        age: 0,
+        life: 1.35,
+        maxR: 112,
+        delay: 0.14,
+        alpha: 0.36,
+      });
+
+      // Rising golden-rose scent/pollen motes curling gracefully upward
+      for (let i = 0; i < 14; i++) {
+        const spread = (Math.random() - 0.5) * 58;
+        this.sparkles.push({
+          x: pt.x + spread,
+          y: pt.y + (Math.random() - 0.5) * 32,
+          vx: (Math.random() - 0.5) * 24,
+          vy: -(24 + Math.random() * 48),
+          size: 1.7 + Math.random() * 2.8,
+          age: 0,
+          life: 1.15 + Math.random() * 0.75,
+        });
+      }
+
+      // Gently detach 3-4 dreamy slow taç yaprak in the breeze (refined, never chaotic!)
+      const detachCount = 3 + Math.floor(Math.random() * 2);
+      for (let i = 0; i < detachCount; i++) {
+        this._spawnSingleFallingPetal(
+          pt.x + (Math.random() - 0.5) * 36,
+          pt.y + (Math.random() - 0.5) * 24,
+          {
+            vx: (Math.random() - 0.5) * 26,
+            vy: 30 + Math.random() * 32,
+            size: 11 + Math.random() * 8,
+            swayAmp: 40 + Math.random() * 26,
+            life: 3.8 + Math.random() * 1.6,
+          }
+        );
+      }
+
+      this.onBloomTap(peony.idx);
+    } else {
+      // Soft atmospheric ring & single drifting petal if tapping outside bouquet
+      this.fragranceRings.push({
+        x: sx,
+        y: sy,
+        age: 0,
+        life: 0.9,
+        maxR: 56,
+        delay: 0,
+        alpha: 0.4,
+      });
+      this._spawnSingleFallingPetal(sx, sy, {
+        vx: (Math.random() - 0.5) * 18,
+        vy: 30 + Math.random() * 24,
+        size: 11 + Math.random() * 6,
+        life: 3.2 + Math.random() * 1.2,
+      });
+      this.onBloomTap(0);
+    }
   }
 
   _bindEvents() {
     this._onResize = () => this._resize();
     window.addEventListener('resize', this._onResize);
 
-    this._onMove = (e) => {
-      this.targetParallaxX = (e.clientX / Math.max(1, this.width) - 0.5) * 20;
-      this.targetParallaxY = (e.clientY / Math.max(1, this.height) - 0.5) * 14;
+    this._onPointerDown = (e) => {
+      if (!this.blooming) return;
+      this.dragState = {
+        startX: e.clientX,
+        startY: e.clientY,
+        lastX: e.clientX,
+        lastY: e.clientY,
+        travel: 0,
+        inside: (() => {
+          const { nx, ny } = this._screenToNorm(e.clientX, e.clientY);
+          return nx >= 0.02 && nx <= 0.98 && ny >= 0.02 && ny <= 0.96;
+        })(),
+      };
+    };
 
-      // Subtle golden pollen shimmer trail when gently gliding over the bouquet
-      if (this.blooming && !this.noteExpanded) {
+    this._onMove = (e) => {
+      this.targetParallaxX = (e.clientX / Math.max(1, this.width) - 0.5) * 18;
+      this.targetParallaxY = (e.clientY / Math.max(1, this.height) - 0.5) * 12;
+
+      if (!this.blooming) return;
+
+      // Active tactile drag-to-cradle bouquet gently
+      if (this.dragState) {
+        const dx = e.clientX - this.dragState.startX;
+        const dy = e.clientY - this.dragState.startY;
+        this.dragState.travel += Math.hypot(
+          e.clientX - this.dragState.lastX,
+          e.clientY - this.dragState.lastY
+        );
+        this.dragState.lastX = e.clientX;
+        this.dragState.lastY = e.clientY;
+
+        if (this.dragState.inside && this.dragState.travel > 8) {
+          this.dragOffsetX = Math.max(-24, Math.min(24, dx * 0.22));
+          this.dragOffsetY = Math.max(-16, Math.min(16, dy * 0.16));
+          this.tiltPos = Math.max(-0.14, Math.min(0.14, dx * 0.0014));
+          this.tiltVel = 0;
+        }
+      }
+
+      // Hover spotlight & gentle pollen shimmer trail over real peonies
+      const { nx, ny } = this._screenToNorm(e.clientX, e.clientY);
+      const inside = nx >= 0.03 && nx <= 0.97 && ny >= 0.03 && ny <= 0.96;
+      let hoveredPeony = null;
+      if (inside) {
+        const { peony, dist } = this._findClosestPeony(nx, ny);
+        if (peony && dist < peony.nr * 1.45) {
+          hoveredPeony = peony;
+        }
+      }
+      for (const p of this.peonies) {
+        p.hoverTarget = p === hoveredPeony ? 1 : 0;
+      }
+
+      if (hoveredPeony) {
         const now = performance.now();
-        if (now - this.lastShimmerAt > 60 && this._isInsideBouquet(e.clientX, e.clientY)) {
+        if (now - this.lastShimmerAt > 65) {
           this.lastShimmerAt = now;
           this.sparkles.push({
             x: e.clientX + (Math.random() - 0.5) * 14,
             y: e.clientY + (Math.random() - 0.5) * 14,
-            vx: (Math.random() - 0.5) * 14,
-            vy: -(14 + Math.random() * 22),
-            size: 1.5 + Math.random() * 2.0,
+            vx: (Math.random() - 0.5) * 16,
+            vy: -(16 + Math.random() * 24),
+            size: 1.5 + Math.random() * 2.1,
             age: 0,
-            life: 0.7 + Math.random() * 0.45,
+            life: 0.75 + Math.random() * 0.45,
           });
         }
       }
     };
-    window.addEventListener('pointermove', this._onMove, { passive: true });
 
-    this._onPointerDown = (e) => {
-      if (!this.blooming || this.noteExpanded) return;
-      const sx = e.clientX;
-      const sy = e.clientY;
+    this._onPointerUp = (e) => {
+      if (!this.dragState) return;
+      const st = this.dragState;
+      this.dragState = null;
 
-      const { nx, ny } = this._screenToNorm(sx, sy);
-      const inside = nx >= 0.02 && nx <= 0.98 && ny >= 0.02 && ny <= 0.96;
-
-      // Find nearest peony hotspot to softly illuminate
-      let bestSpot = null;
-      let bestDist = Infinity;
-      for (const sp of PEONY_HOTSPOTS) {
-        const d = Math.hypot(nx - sp.nx, ny - sp.ny);
-        if (d < bestDist) {
-          bestDist = d;
-          bestSpot = sp;
-        }
-      }
-
-      if (inside && bestSpot) {
-        const pt = this._localToScreen(bestSpot.nx, bestSpot.ny);
-
-        // Warm localized golden-rose luminescence on the touched peony
-        this.bloomGlows.push({
-          nx: bestSpot.nx,
-          ny: bestSpot.ny,
-          nr: bestSpot.nr * 1.9,
-          age: 0,
-          life: 1.45,
-        });
-
-        // Silky fragrance/light ring halo
-        this.fragranceRings.push({ x: pt.x, y: pt.y, age: 0, life: 1.15, maxR: 84 });
-
-        // Gentle hand-held lean toward the tapped side + soft breath pulse
-        this.tiltVel += (nx - 0.5) * 0.24;
-        this.bounceVel += 0.24;
-
-        // Lazily detach only 2-3 slow taç yaprak in the breeze (no chaotic explosion!)
-        const detachCount = 2 + Math.floor(Math.random() * 2);
-        for (let i = 0; i < detachCount; i++) {
-          this._spawnSingleFallingPetal(
-            pt.x + (Math.random() - 0.5) * 28,
-            pt.y + (Math.random() - 0.5) * 18,
-            {
-              vx: (Math.random() - 0.5) * 24,
-              vy: 28 + Math.random() * 28,
-              size: 11 + Math.random() * 7,
-              swayAmp: 38 + Math.random() * 24,
-              life: 3.6 + Math.random() * 1.4,
-            }
-          );
-        }
-
-        // A few delicate slowly rising golden pollen specks
-        for (let i = 0; i < 6; i++) {
-          this.sparkles.push({
-            x: pt.x + (Math.random() - 0.5) * 32,
-            y: pt.y + (Math.random() - 0.5) * 24,
-            vx: (Math.random() - 0.5) * 22,
-            vy: -(18 + Math.random() * 34),
-            size: 1.6 + Math.random() * 2.4,
-            age: 0,
-            life: 1.0 + Math.random() * 0.65,
+      if (st.travel < 12) {
+        this._triggerPeonyBloom(e.clientX, e.clientY);
+      } else if (st.inside && st.travel > 32) {
+        // Playful cradle swipe shakes loose 3-4 gentle falling taç yaprak
+        for (let i = 0; i < 4; i++) {
+          const p = this.peonies[Math.floor(Math.random() * this.peonies.length)];
+          const pt = this._localToScreen(p.nx, p.ny);
+          this._spawnSingleFallingPetal(pt.x, pt.y, {
+            vx: (e.clientX - st.startX) * 0.14 + (Math.random() - 0.5) * 20,
+            vy: 30 + Math.random() * 34,
+            size: 11 + Math.random() * 8,
           });
         }
-      } else {
-        // Gentle tap in the night air: soft fragrance ring + single drifting petal
-        this.fragranceRings.push({ x: sx, y: sy, age: 0, life: 0.9, maxR: 56 });
-        this._spawnSingleFallingPetal(sx, sy, {
-          vx: (Math.random() - 0.5) * 18,
-          vy: 30 + Math.random() * 24,
-          size: 11 + Math.random() * 6,
-          life: 3.2 + Math.random() * 1.2,
-        });
+        this.bounceVel += 0.25;
+        this.onSwipeRelease();
       }
-
-      this.onBloomTap(sx, sy);
     };
+
     this.canvas.addEventListener('pointerdown', this._onPointerDown);
+    window.addEventListener('pointermove', this._onMove, { passive: true });
+    window.addEventListener('pointerup', this._onPointerUp);
+    window.addEventListener('pointercancel', this._onPointerUp);
   }
 
   _drawGlowAura(ctx, cx, cy, size, alpha) {
@@ -466,7 +628,6 @@ export class BouquetCanvas {
     ctx.arc(cx, cy - size * 0.08, auraR, 0, Math.PI * 2);
     ctx.fill();
 
-    // Soft rotating golden candlelight rays
     ctx.save();
     ctx.translate(cx, cy - size * 0.08);
     ctx.rotate(this.time * 0.036);
@@ -510,14 +671,13 @@ export class BouquetCanvas {
   }
 
   /**
-   * Draws unmistakable broad, soft, cupped flower petals (taç yaprak)
+   * Unmistakable broad, soft, cupped flower petals (taç yaprak)
    * with NO pointed leaf tip and NO central midrib vein.
    */
   _drawFlowerPetal(ctx, size, palette, rot, tilt, variant = 0) {
     ctx.save();
     ctx.rotate(rot);
 
-    // Gentle 3D air-tumbling perspective squeeze
     const sx = 0.72 + Math.cos(tilt) * 0.28;
     const sy = 0.62 + Math.sin(tilt * 0.85) * 0.38;
     ctx.scale(sx, sy);
@@ -538,7 +698,6 @@ export class BouquetCanvas {
     ctx.beginPath();
 
     if (variant === 0) {
-      // Variant 0: Broad plump cupped peony petal with soft wide ruffled rim
       ctx.moveTo(-size * 0.14, size * 0.54);
       ctx.bezierCurveTo(
         -size * 0.76,
@@ -560,7 +719,6 @@ export class BouquetCanvas {
       );
       ctx.quadraticCurveTo(0, size * 0.62, -size * 0.14, size * 0.54);
     } else if (variant === 1) {
-      // Variant 1: Classic heart-notched rounded rose/peony petal
       ctx.moveTo(0, size * 0.56);
       ctx.bezierCurveTo(
         -size * 0.78,
@@ -581,7 +739,6 @@ export class BouquetCanvas {
         size * 0.56
       );
     } else {
-      // Variant 2: Softly curled wide blush petal
       ctx.moveTo(-size * 0.08, size * 0.52);
       ctx.bezierCurveTo(
         -size * 0.84,
@@ -612,7 +769,6 @@ export class BouquetCanvas {
     ctx.closePath();
     ctx.fill();
 
-    // Soft curved silky sheen crescent along the wide rim (no straight leaf vein)
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
     ctx.lineWidth = Math.max(0.7, size * 0.055);
     ctx.lineCap = 'round';
@@ -655,20 +811,30 @@ export class BouquetCanvas {
       this.bloomTime += dt;
     }
 
-    // Smooth layout, parallax & note-modal dim transitions
-    const smooth = 1 - Math.exp(-5.0 * dt);
+    const smooth = 1 - Math.exp(-5.4 * dt);
     this.anchorX = lerp(this.anchorX, this.targetAnchorX, smooth);
     this.anchorY = lerp(this.anchorY, this.targetAnchorY, smooth);
     this.drawH = lerp(this.drawH, this.targetDrawH, smooth);
     this.parallaxX = lerp(this.parallaxX, this.targetParallaxX, smooth);
     this.parallaxY = lerp(this.parallaxY, this.targetParallaxY, smooth);
-    this.dimMix = lerp(this.dimMix, this.noteExpanded ? 1 : 0, smooth);
 
-    // Tactile spring physics (gentle breath + hand-held tilt)
-    this.bounceVel += (-26 * this.bouncePos - 4.6 * this.bounceVel) * dt;
+    // Tactile whole-bouquet springs
+    this.bounceVel += (-26 * this.bouncePos - 4.4 * this.bounceVel) * dt;
     this.bouncePos += this.bounceVel * dt;
-    this.tiltVel += (-22 * this.tiltPos - 4.2 * this.tiltVel) * dt;
-    this.tiltPos += this.tiltVel * dt;
+    if (!this.dragState) {
+      this.tiltVel += (-20 * this.tiltPos - 4.0 * this.tiltVel) * dt;
+      this.tiltPos += this.tiltVel * dt;
+      this.dragOffsetX = lerp(this.dragOffsetX, 0, smooth);
+      this.dragOffsetY = lerp(this.dragOffsetY, 0, smooth);
+    }
+
+    // Per-peony living spring physics
+    for (const p of this.peonies) {
+      p.swellVel += (-34 * p.swellPos - 4.6 * p.swellVel) * dt;
+      p.swellPos += p.swellVel * dt;
+      p.glow = Math.max(0, p.glow - dt * 0.95);
+      p.hoverGlow = lerp(p.hoverGlow, p.hoverTarget, 1 - Math.exp(-7.0 * dt));
+    }
 
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.width, this.height);
@@ -687,24 +853,21 @@ export class BouquetCanvas {
     this._drawBokeh(ctx);
 
     // 2. Warm candlelight aura & sunbeams behind bouquet
-    const cx = this.anchorX + this.parallaxX;
-    const cy = this.anchorY + this.parallaxY;
-    const auraAlpha = this.blooming
-      ? clamp01(this.bloomTime / 0.95) * (0.94 - this.dimMix * 0.25)
-      : 0.28;
+    const cx = this.anchorX + this.parallaxX + this.dragOffsetX;
+    const cy = this.anchorY + this.parallaxY + this.dragOffsetY;
+    const auraAlpha = this.blooming ? clamp01(this.bloomTime / 0.95) * 0.94 : 0.28;
     this._drawGlowAura(ctx, cx, cy, this.drawH, auraAlpha);
 
-    // 3. Back-layer drifting flower petals
+    // 3. Back-layer drifting taç yaprak
     this._updateAmbientPetalList(this.backPetals, dt, this.blooming ? 0.92 : 0.44);
 
-    // 4. Living centered peony bouquet artwork
-    let noteScreen = null;
+    // 4. Living peony bouquet + real feathered swelling peonies
     if (this.blooming && this.imgLoaded) {
       const enterP = clamp01(this.bloomTime / 1.15);
       const enterEased = easeOutCubic(enterP);
 
       const floatY = Math.sin(this.time * 0.88) * 5.0 + (1 - enterEased) * 34;
-      const swayRot = Math.sin(this.time * 0.65) * 0.013 + this.tiltPos * 0.25;
+      const swayRot = Math.sin(this.time * 0.65) * 0.012 + this.tiltPos;
       const breathScale =
         lerp(0.8, 1.0, enterEased) *
         (1 + Math.sin(this.time * 1.05) * 0.007 + this.bouncePos * 0.08);
@@ -725,58 +888,73 @@ export class BouquetCanvas {
       ctx.translate(cx, cy + floatY);
       ctx.rotate(swayRot);
       ctx.scale(breathScale, breathScale);
-      ctx.globalAlpha = clamp01(enterP * 1.35) * (1 - this.dimMix * 0.22);
+      ctx.globalAlpha = clamp01(enterP * 1.35);
 
       // Soft warm shadow behind bouquet
       ctx.shadowColor = 'rgba(10, 2, 10, 0.56)';
       ctx.shadowBlur = 38;
       ctx.shadowOffsetY = 18;
       ctx.drawImage(this.img, -w * 0.5, -h * 0.5, w, h);
-
-      // Localized warm luminescence glow on tapped peony blooms
       ctx.shadowColor = 'transparent';
-      ctx.globalCompositeOperation = 'lighter';
-      for (let i = this.bloomGlows.length - 1; i >= 0; i--) {
-        const bg = this.bloomGlows[i];
-        bg.age += dt;
-        if (bg.age >= bg.life) {
-          this.bloomGlows.splice(i, 1);
-          continue;
+
+      // Draw alive, swelling, glowing individual peonies directly over the bouquet!
+      for (const p of this.peonies) {
+        const activeSwell = Math.abs(p.swellPos) > 0.004 || p.hoverGlow > 0.02;
+        const activeGlow = p.glow > 0.01 || p.hoverGlow > 0.02;
+        if (!activeSwell && !activeGlow) continue;
+
+        const px = (p.nx - 0.5) * w;
+        const py = (p.ny - 0.5) * h;
+
+        if (p.sprite && activeSwell) {
+          const sw = p.spriteFracW * w;
+          const sh = p.spriteFracH * h;
+          const bloomS = 1 + p.swellPos * 0.21 + p.hoverGlow * 0.055;
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(p.swellPos * 0.065);
+          ctx.scale(bloomS, bloomS);
+          ctx.drawImage(p.sprite, -sw * 0.5, -sh * 0.5, sw, sh);
+          ctx.restore();
         }
-        const t = bg.age / bg.life;
-        // Soft bell curve fade in -> gentle fade out
-        const intensity = Math.sin(t * Math.PI) * 0.52;
-        const gx = (bg.nx - 0.5) * w;
-        const gy = (bg.ny - 0.5) * h;
-        const gr = bg.nr * w;
-        const gg = ctx.createRadialGradient(gx, gy, gr * 0.08, gx, gy, gr);
-        gg.addColorStop(0, `rgba(255, 232, 200, ${intensity})`);
-        gg.addColorStop(0.45, `rgba(255, 192, 208, ${intensity * 0.52})`);
-        gg.addColorStop(1, 'rgba(255, 192, 208, 0)');
-        ctx.fillStyle = gg;
-        ctx.beginPath();
-        ctx.arc(gx, gy, gr, 0, Math.PI * 2);
-        ctx.fill();
+
+        if (activeGlow) {
+          const intensity = clamp01(p.glow * 0.58 + p.hoverGlow * 0.22);
+          const gr = p.nr * w * 1.75;
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const gg = ctx.createRadialGradient(px, py, gr * 0.06, px, py, gr);
+          gg.addColorStop(0, `rgba(255, 234, 204, ${intensity})`);
+          gg.addColorStop(0.42, `rgba(255, 190, 208, ${intensity * 0.48})`);
+          gg.addColorStop(1, 'rgba(255, 190, 208, 0)');
+          ctx.fillStyle = gg;
+          ctx.beginPath();
+          ctx.arc(px, py, gr, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
       }
 
       ctx.restore();
 
-      // Compute exact screen anchor for the physically attached florist note
-      noteScreen = this._localToScreen(NOTE_ANCHOR_NORM.nx, NOTE_ANCHOR_NORM.ny);
+      const noteScreen = this._localToScreen(NOTE_ANCHOR_NORM.nx, NOTE_ANCHOR_NORM.ny);
       this.onNoteAnchorUpdate({
         x: noteScreen.x,
         y: noteScreen.y,
-        rot: swayRot,
-        scale: clamp01(enterEased),
-        visible: enterP > 0.45 && !this.noteExpanded,
+        rotDeg: (swayRot * 180) / Math.PI,
+        visible: enterP > 0.42,
       });
     } else {
-      this.onNoteAnchorUpdate({ x: 0, y: 0, rot: 0, scale: 0, visible: false });
+      this.onNoteAnchorUpdate({ x: 0, y: 0, rotDeg: 0, visible: false });
     }
 
-    // 5. Silky fragrance/light rings on gentle taps
+    // 5. Concentric champagne-gold fragrance rings
     for (let i = this.fragranceRings.length - 1; i >= 0; i--) {
       const rp = this.fragranceRings[i];
+      if (rp.delay > 0) {
+        rp.delay -= dt;
+        continue;
+      }
       rp.age += dt;
       if (rp.age >= rp.life) {
         this.fragranceRings.splice(i, 1);
@@ -784,18 +962,18 @@ export class BouquetCanvas {
       }
       const t = rp.age / rp.life;
       ctx.save();
-      ctx.strokeStyle = `rgba(255, 228, 206, ${(1 - t) * 0.42})`;
-      ctx.lineWidth = 1.3;
+      ctx.strokeStyle = `rgba(255, 230, 206, ${(1 - t) * rp.alpha})`;
+      ctx.lineWidth = 1.5 - t * 0.5;
       ctx.beginPath();
-      ctx.arc(rp.x, rp.y, 10 + easeOutCubic(t) * rp.maxR, 0, Math.PI * 2);
+      ctx.arc(rp.x, rp.y, 12 + easeOutCubic(t) * rp.maxR, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
-    // 6. Foreground drifting flower petals
+    // 6. Foreground drifting taç yaprak
     this._updateAmbientPetalList(this.frontPetals, dt, this.blooming ? 1.0 : 0.4);
 
-    // 7. Falling opening-cascade, gentle detached & shower flower petals
+    // 7. Opening-cascade, detached & shower taç yaprak
     for (let i = this.fallingPetals.length - 1; i >= 0; i--) {
       const bp = this.fallingPetals[i];
       bp.age += dt;
@@ -818,7 +996,7 @@ export class BouquetCanvas {
       ctx.restore();
     }
 
-    // 8. Golden stardust / pollen sparkles
+    // 8. Golden stardust / rising floral scent motes
     for (let i = this.sparkles.length - 1; i >= 0; i--) {
       const sp = this.sparkles[i];
       sp.age += dt;
@@ -853,7 +1031,9 @@ export class BouquetCanvas {
   dispose() {
     cancelAnimationFrame(this._raf);
     window.removeEventListener('resize', this._onResize);
-    window.removeEventListener('pointermove', this._onMove);
     this.canvas.removeEventListener('pointerdown', this._onPointerDown);
+    window.removeEventListener('pointermove', this._onMove);
+    window.removeEventListener('pointerup', this._onPointerUp);
+    window.removeEventListener('pointercancel', this._onPointerUp);
   }
 }

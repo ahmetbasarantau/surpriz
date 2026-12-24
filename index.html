@@ -24,7 +24,7 @@
       href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./styles.css?v=4" />
   </head>
   <body>
     <main class="stage-root">
@@ -101,28 +101,66 @@
         </button>
       </section>
 
-      <!-- ACT 2: Peony Bouquet & Tucked Expandable Note -->
+      <!-- ACT 2: Living Peony Bouquet & Real Pinned Poem Card -->
       <section
         id="bouquet-stage"
         class="bouquet-stage"
-        aria-label="Şakayık buketi ve iliştirilmiş not"
+        aria-label="Şakayık buketi ve iliştirilmiş gerçek şiir notu"
         hidden
       >
-        <p class="tap-hint" id="tap-hint">Bukete dokun veya notu aç ✨</p>
+        <p class="tap-hint" id="tap-hint">
+          Şakayıklara dokun veya nota tıkla ✨
+        </p>
 
-        <!-- Charming florist mini-note physically tucked onto the bouquet -->
-        <button
-          type="button"
-          id="attached-note"
-          class="attached-note"
-          aria-label="Bukete iliştirilmiş notu aç"
+        <!-- Single real embossed linen poem card: starts scaled down & pinned on the bouquet,
+             and glides smoothly off to the side at full size when clicked -->
+        <article
+          id="poem-card"
+          class="poem-card is-tucked"
+          role="button"
+          tabindex="0"
+          aria-expanded="false"
+          aria-label="Bukete iliştirilmiş şiir notu"
         >
           <span class="note-pin" aria-hidden="true"></span>
-          <span class="note-inner">
-            <span class="note-flourish" aria-hidden="true">❧</span>
-            <span class="note-label">Notu Aç</span>
-          </span>
-        </button>
+
+          <button
+            type="button"
+            id="note-close-btn"
+            class="note-close-btn"
+            aria-label="Notu bukete iliştir"
+            title="Bukete iliştir"
+          >
+            ×
+          </button>
+
+          <span class="card-corner corner-tl" aria-hidden="true"></span>
+          <span class="card-corner corner-tr" aria-hidden="true"></span>
+          <span class="card-corner corner-bl" aria-hidden="true"></span>
+          <span class="card-corner corner-br" aria-hidden="true"></span>
+
+          <div class="card-divider top" aria-hidden="true">
+            <span class="divider-line"></span>
+            <span class="divider-glyph">✦</span>
+            <span class="divider-line"></span>
+          </div>
+
+          <div class="poem-lines">
+            <p class="poem-line">Ne hazanım ne gamlı bestekâr,</p>
+            <p class="poem-line">Görünmez yürekten akan yaşlar,</p>
+            <p class="poem-line">Zira hüznüm bendini de aşar.</p>
+            <p class="poem-line">Gökyüzünde güneş mum kalır,</p>
+            <p class="poem-line poem-line-final">
+              Yüzünde açan bahar nur-u cihan.
+            </p>
+          </div>
+
+          <div class="card-divider bottom" aria-hidden="true">
+            <span class="divider-line"></span>
+            <span class="divider-glyph">❀</span>
+            <span class="divider-line"></span>
+          </div>
+        </article>
 
         <!-- Minimal floating action bar -->
         <nav class="action-bar" aria-label="Sürpriz kontrolleri">
@@ -132,7 +170,7 @@
             class="action-pill"
             aria-pressed="false"
           >
-            <span id="toggle-card-label">Notu Aç 💌</span>
+            <span id="toggle-card-label">Notu Oku 💌</span>
           </button>
 
           <button
@@ -155,57 +193,8 @@
           </button>
         </nav>
       </section>
-
-      <!-- Expandable Centered Linen Poem Card Overlay -->
-      <div
-        id="note-overlay"
-        class="note-overlay"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Şiir notu"
-        hidden
-      >
-        <article id="poem-card" class="poem-card" aria-live="polite">
-          <button
-            type="button"
-            id="note-close-btn"
-            class="note-close-btn"
-            aria-label="Notu kapat"
-            title="Kapat"
-          >
-            ×
-          </button>
-
-          <span class="card-corner corner-tl" aria-hidden="true"></span>
-          <span class="card-corner corner-tr" aria-hidden="true"></span>
-          <span class="card-corner corner-bl" aria-hidden="true"></span>
-          <span class="card-corner corner-br" aria-hidden="true"></span>
-
-          <div class="card-divider top" aria-hidden="true">
-            <span class="divider-line"></span>
-            <span class="divider-glyph">✦</span>
-            <span class="divider-line"></span>
-          </div>
-
-          <div class="poem-lines">
-            <p class="poem-line" data-line="0">Ne hazanım ne gamlı bestekâr,</p>
-            <p class="poem-line" data-line="1">Görünmez yürekten akan yaşlar,</p>
-            <p class="poem-line" data-line="2">Zira hüznüm bendini de aşar.</p>
-            <p class="poem-line" data-line="3">Gökyüzünde güneş mum kalır,</p>
-            <p class="poem-line poem-line-final" data-line="4">
-              Yüzünde açan bahar nur-u cihan.
-            </p>
-          </div>
-
-          <div class="card-divider bottom" aria-hidden="true">
-            <span class="divider-line"></span>
-            <span class="divider-glyph">❀</span>
-            <span class="divider-line"></span>
-          </div>
-        </article>
-      </div>
     </main>
 
-    <script type="module" src="./main.js"></script>
+    <script type="module" src="./main.js?v=4"></script>
   </body>
 </html>
