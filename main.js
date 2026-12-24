@@ -1,5 +1,5 @@
-import { BouquetCanvas } from './bouquet.js?v=9';
-import { MusicBoxAudio } from './audio.js?v=9';
+import { BouquetCanvas } from './bouquet.js?v=10';
+import { MusicBoxAudio } from './audio.js?v=10';
 
 const giftStage = document.getElementById('gift-stage');
 const giftBtn = document.getElementById('gift-btn');
@@ -235,13 +235,23 @@ function launchFinale() {
   tapHint.classList.add('is-faded');
   tapHint.hidden = true;
   finaleBanner.hidden = false;
+  finaleBanner.classList.remove('is-docked');
+
+  // Stage 1: Bloom grandly in the center of the screen with heart petal burst
   requestAnimationFrame(() => {
-    finaleBanner.classList.add('is-visible');
+    void finaleBanner.offsetWidth;
+    finaleBanner.classList.add('is-hero');
   });
   bouquet.triggerHeartFinale();
   if (typeof audio.playBloomChord === 'function') {
     audio.playBloomChord();
   }
+
+  // Stage 2: After 2.5s, smoothly shrink & glide up to its top resting pill
+  setTimeout(() => {
+    finaleBanner.classList.remove('is-hero');
+    finaleBanner.classList.add('is-docked');
+  }, 2500);
 }
 
 function checkFinaleCondition() {
