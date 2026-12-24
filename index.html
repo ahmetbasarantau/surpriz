@@ -6,6 +6,11 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
     <title>Melike'm e ✨</title>
     <meta
       name="description"
@@ -18,13 +23,15 @@
       content="Pakete dokun, sana küçük bir sürprizim var 💐"
     />
     <meta name="theme-color" content="#191118" />
+    <link rel="preload" as="image" href="./assets/giftbox.webp" />
+    <link rel="preload" as="image" href="./assets/bouquet.webp" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=5" />
+    <link rel="stylesheet" href="./styles.css?v=6" />
   </head>
   <body>
     <audio
@@ -45,7 +52,7 @@
       <!-- Subtle vignette overlay for cinematic candlelight depth -->
       <div class="vignette" aria-hidden="true"></div>
 
-      <!-- ACT 1: Luxury Gift Box (opens directly on tap) -->
+      <!-- ACT 1: Photorealistic Split-Lid Luxury Gift Box -->
       <section
         id="gift-stage"
         class="gift-stage"
@@ -59,38 +66,40 @@
           class="gift-wrap"
           aria-label="Hediye paketini aç"
         >
-          <div class="gift-shadow" aria-hidden="true"></div>
-          <div class="gift-inner-glow" aria-hidden="true"></div>
+          <span class="gift-shadow" aria-hidden="true"></span>
+          <span class="gift-light-pillar" aria-hidden="true"></span>
 
-          <!-- Gift Box Base -->
-          <div class="gift-body">
-            <div class="gift-body-trim" aria-hidden="true"></div>
-            <div class="gift-ribbon-v" aria-hidden="true"></div>
-            <div class="gift-ribbon-h" aria-hidden="true"></div>
+          <!-- Photorealistic Box Base (bottom half below lid seam) -->
+          <span class="gift-layer gift-layer-base" aria-hidden="true">
+            <img
+              src="./assets/giftbox.webp"
+              alt=""
+              draggable="false"
+              decoding="async"
+            />
+          </span>
 
-            <!-- Delicate embossed hanging gift tag -->
-            <div class="gift-tag" aria-hidden="true">
-              <span class="gift-tag-string"></span>
-              <span class="gift-tag-card">
-                <span class="gift-tag-ornament">❧</span>
-                <span class="gift-tag-text">Melike'm e</span>
-              </span>
-            </div>
-          </div>
+          <!-- Radiant golden flash right along the lid seam -->
+          <span class="gift-seam-flash" aria-hidden="true"></span>
 
-          <!-- Overhanging Beveled Lid + Sculpted Satin Bow -->
-          <div class="gift-lid">
-            <div class="gift-lid-ribbon" aria-hidden="true"></div>
-            <div class="gift-bow" aria-hidden="true">
-              <span class="bow-loop bow-loop-left"></span>
-              <span class="bow-loop bow-loop-right"></span>
-              <span class="bow-loop bow-loop-inner-l"></span>
-              <span class="bow-loop bow-loop-inner-r"></span>
-              <span class="bow-tail bow-tail-left"></span>
-              <span class="bow-tail bow-tail-right"></span>
-              <span class="bow-knot"></span>
-            </div>
-          </div>
+          <!-- Photorealistic Box Lid + Satin Bow (top half above lid seam) -->
+          <span class="gift-layer gift-layer-lid" aria-hidden="true">
+            <img
+              src="./assets/giftbox.webp"
+              alt=""
+              draggable="false"
+              decoding="async"
+            />
+          </span>
+
+          <!-- Delicate hanging embossed gift tag -->
+          <span class="gift-tag" aria-hidden="true">
+            <span class="gift-tag-string"></span>
+            <span class="gift-tag-card">
+              <span class="gift-tag-ornament">❧</span>
+              <span class="gift-tag-text">Melike'm e</span>
+            </span>
+          </span>
         </button>
 
         <p class="gift-hint">Pakete dokun ✨</p>
@@ -158,7 +167,7 @@
         </article>
 
         <!-- Minimal floating action bar -->
-        <nav class="action-bar" aria-label="Sürpriz kontrolleri">
+        <nav class="action-bar" id="action-bar" aria-label="Sürpriz kontrolleri">
           <button
             type="button"
             id="toggle-card-btn"
@@ -190,6 +199,6 @@
       </section>
     </main>
 
-    <script type="module" src="./main.js?v=5"></script>
+    <script type="module" src="./main.js?v=6"></script>
   </body>
 </html>

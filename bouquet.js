@@ -56,7 +56,7 @@ export class BouquetCanvas {
 
     this.width = window.innerWidth;
     this.height = window.innerHeight;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
 
     this.time = 0;
     this.lastTs = performance.now();
@@ -247,8 +247,9 @@ export class BouquetCanvas {
         this.targetDrawH = Math.min(h * 0.8, (w * 0.44) / this.imgAspect, 660);
       } else {
         this.targetAnchorX = w * 0.5;
-        this.targetAnchorY = h * 0.335;
-        this.targetDrawH = Math.min(h * 0.52, (w * 0.88) / this.imgAspect);
+        // Centered comfortably between iPhone 14 notch/hint and bottom poem card + home bar
+        this.targetAnchorY = h * 0.325;
+        this.targetDrawH = Math.min(h * 0.49, (w * 0.86) / this.imgAspect);
       }
     }
     this.targetDrawH = Math.max(this.targetDrawH, 220);
@@ -257,7 +258,7 @@ export class BouquetCanvas {
   _resize() {
     this.width = window.innerWidth;
     this.height = window.innerHeight;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     this.canvas.width = Math.floor(this.width * this.dpr);
     this.canvas.height = Math.floor(this.height * this.dpr);
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);

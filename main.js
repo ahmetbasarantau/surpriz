@@ -1,9 +1,10 @@
-import { BouquetCanvas } from './bouquet.js?v=5';
-import { MusicBoxAudio } from './audio.js?v=5';
+import { BouquetCanvas } from './bouquet.js?v=6';
+import { MusicBoxAudio } from './audio.js?v=6';
 
 const giftStage = document.getElementById('gift-stage');
 const giftBtn = document.getElementById('gift-btn');
 const bgMusic = document.getElementById('bg-music');
+const actionBar = document.getElementById('action-bar');
 
 const bouquetStage = document.getElementById('bouquet-stage');
 const poemCard = document.getElementById('poem-card');
@@ -69,9 +70,13 @@ function computeCardTarget() {
     };
   }
 
+  // Dynamically seat expanded mobile card cleanly above the actual action bar
+  // (respects iPhone 14 safe-area home bar and Safari address-bar height)
+  const barTop = actionBar ? actionBar.getBoundingClientRect().top : h - 68;
+  const bottomEdge = barTop > 100 ? barTop - 14 : h - 82;
   return {
     x: w * 0.5,
-    y: h - 78 - cardH * 0.5,
+    y: bottomEdge - cardH * 0.5,
     scale: 1,
     rot: 0,
   };
@@ -173,24 +178,27 @@ function openGift() {
 
   const rect = giftBtn.getBoundingClientRect();
   const sx = rect.left + rect.width * 0.5;
-  const sy = rect.top + rect.height * 0.34;
+  const sy = rect.top + rect.height * 0.51;
   bouquet.spawnSealSparkles(sx, sy);
   bouquet.triggerOpeningPetalFall();
 
   giftStage.classList.add('is-opening');
 
+  // Reveal the bouquet right as the golden candlelight beam surges out of the open box
   setTimeout(() => {
-    giftStage.classList.add('is-leaving');
     bouquetStage.hidden = false;
     bouquet.startBloom();
     requestAnimationFrame(() => {
       bouquetStage.classList.add('is-visible');
     });
+  }, 420);
 
+  setTimeout(() => {
+    giftStage.classList.add('is-leaving');
     setTimeout(() => {
       giftStage.style.display = 'none';
-    }, 900);
-  }, 560);
+    }, 760);
+  }, 620);
 }
 
 giftBtn.addEventListener('click', openGift);

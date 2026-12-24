@@ -82,14 +82,15 @@ export class MusicBoxAudio {
 
     if (this.enabled) {
       this._ensureCtx();
-      this.audioEl.volume = 0.06;
+      this.audioEl.volume = 0.08;
       const p = this.audioEl.play();
       if (p && typeof p.catch === 'function') {
         p.catch(() => {});
       }
-      this._fadeVolume(0.85, 650);
+      this._fadeVolume(0.88, 650);
     } else {
-      this._fadeVolume(0, 320);
+      // On iOS Safari audioEl.volume is read-only; short fade + guaranteed pause feels snappy
+      this._fadeVolume(0, 140);
     }
     return this.enabled;
   }
