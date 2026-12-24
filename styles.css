@@ -684,6 +684,270 @@ button {
   }
 }
 
+/* ============================================
+   4 CORNER POLAROID KEEPSAKE PHOTOS
+   ============================================ */
+.corner-photos {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.corner-photo {
+  --rot: 0deg;
+  position: fixed;
+  width: 112px;
+  padding: 7px 7px 20px;
+  border: none;
+  border-radius: 6px;
+  background: linear-gradient(160deg, #fffcf7 0%, #f3e8da 100%);
+  box-shadow: 0 14px 30px rgba(8, 2, 10, 0.56),
+    inset 0 0 0 1px rgba(186, 146, 94, 0.34);
+  cursor: pointer;
+  pointer-events: auto;
+  opacity: 0;
+  transform-origin: center center;
+  transform: rotate(var(--rot)) scale(0.72);
+  transition: opacity 0.55s ease,
+    transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.28s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.corner-photo.is-shown {
+  opacity: 1;
+  transform: rotate(var(--rot)) scale(1);
+}
+
+.corner-photo:hover {
+  transform: rotate(0deg) scale(1.09) translateY(-3px);
+  box-shadow: 0 20px 38px rgba(8, 2, 10, 0.64),
+    0 0 26px rgba(255, 224, 194, 0.32),
+    inset 0 0 0 1px rgba(186, 146, 94, 0.55);
+  z-index: 12;
+}
+
+.corner-photo:active {
+  transform: rotate(0deg) scale(0.96);
+}
+
+.corner-photo.is-flying-out {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.pos-tl {
+  --rot: -8deg;
+  top: max(26px, calc(env(safe-area-inset-top) + 18px));
+  left: max(26px, env(safe-area-inset-left));
+}
+
+.pos-tr {
+  --rot: 7deg;
+  top: max(26px, calc(env(safe-area-inset-top) + 18px));
+  right: max(26px, env(safe-area-inset-right));
+}
+
+.pos-bl {
+  --rot: 6deg;
+  bottom: max(26px, calc(env(safe-area-inset-bottom) + 18px));
+  left: max(26px, env(safe-area-inset-left));
+}
+
+.pos-br {
+  --rot: -7deg;
+  bottom: max(26px, calc(env(safe-area-inset-bottom) + 18px));
+  right: max(26px, env(safe-area-inset-right));
+}
+
+.photo-pin {
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  background: radial-gradient(
+    circle at 34% 28%,
+    #e05f7d 0%,
+    #a12646 56%,
+    #661228 100%
+  );
+  box-shadow: 0 3px 8px rgba(16, 2, 8, 0.55),
+    inset 0 1px 2px rgba(255, 218, 228, 0.48);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.photo-frame {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #e9dfd1;
+}
+
+.photo-frame img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: center 22%;
+  pointer-events: none;
+}
+
+/* Keep corners clear when the poem card slides out */
+@media (min-width: 860px) {
+  body.is-note-open .corner-photo.pos-tr,
+  body.is-note-open .corner-photo.pos-br {
+    opacity: 0.16;
+    pointer-events: none;
+  }
+}
+
+@media (max-width: 859px) {
+  .corner-photo {
+    width: 72px;
+    padding: 4px 4px 13px;
+    border-radius: 5px;
+  }
+
+  .photo-pin {
+    top: -5px;
+    width: 10px;
+    height: 10px;
+  }
+
+  .pos-tl {
+    top: max(48px, calc(env(safe-area-inset-top) + 38px));
+    left: 12px;
+  }
+
+  .pos-tr {
+    top: max(48px, calc(env(safe-area-inset-top) + 38px));
+    right: 12px;
+  }
+
+  .pos-bl {
+    bottom: max(84px, calc(env(safe-area-inset-bottom) + 74px));
+    left: 12px;
+  }
+
+  .pos-br {
+    bottom: max(84px, calc(env(safe-area-inset-bottom) + 74px));
+    right: 12px;
+  }
+
+  body.is-note-open .corner-photo.pos-bl,
+  body.is-note-open .corner-photo.pos-br {
+    opacity: 0;
+    pointer-events: none;
+    transform: rotate(var(--rot)) scale(0.84);
+  }
+}
+
+/* ============================================
+   FLIP EXPANDING POLAROID LIGHTBOX
+   ============================================ */
+.photo-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(20px, env(safe-area-inset-top)) 18px
+    max(24px, env(safe-area-inset-bottom)) 18px;
+  background: rgba(10, 5, 12, 0.66);
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.36s ease;
+}
+
+.photo-lightbox[hidden] {
+  display: none;
+}
+
+.photo-lightbox.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.photo-expanded-card {
+  position: relative;
+  padding: 12px 12px 36px;
+  border-radius: 10px;
+  background: linear-gradient(160deg, #fffcf7 0%, #f3e8da 100%);
+  box-shadow: 0 32px 76px rgba(4, 1, 8, 0.72),
+    inset 0 0 0 1px rgba(186, 146, 94, 0.38);
+  transform-origin: center center;
+  will-change: transform, opacity;
+  cursor: pointer;
+}
+
+.photo-expanded-img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(86vw, 460px);
+  max-height: min(68dvh, 580px);
+  border-radius: 4px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.photo-expanded-caption {
+  position: absolute;
+  bottom: 9px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.9rem;
+  color: #a87c54;
+  pointer-events: none;
+}
+
+.photo-close-btn {
+  position: absolute;
+  top: -12px;
+  right: -12px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(186, 146, 94, 0.45);
+  background: #fffaf3;
+  color: #5a2a38;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 8px 18px rgba(10, 2, 10, 0.46);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.photo-close-btn:hover {
+  transform: scale(1.08);
+  background: #f8ebe0;
+}
+
+@media (max-width: 859px) {
+  .photo-expanded-card {
+    padding: 10px 10px 28px;
+  }
+
+  .photo-expanded-caption {
+    bottom: 6px;
+    font-size: 0.8rem;
+  }
+}
+
 /* Minimal Bottom Action Bar */
 .action-bar {
   position: absolute;

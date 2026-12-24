@@ -31,7 +31,7 @@
       href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=6" />
+    <link rel="stylesheet" href="./styles.css?v=7" />
   </head>
   <body>
     <audio
@@ -105,16 +105,99 @@
         <p class="gift-hint">Pakete dokun ✨</p>
       </section>
 
-      <!-- ACT 2: Living Peony Bouquet & Real Pinned Poem Card -->
+      <!-- ACT 2: Living Peony Bouquet, 4 Corner Polaroids & Real Pinned Poem Card -->
       <section
         id="bouquet-stage"
         class="bouquet-stage"
-        aria-label="Şakayık buketi ve iliştirilmiş gerçek şiir notu"
+        aria-label="Şakayık buketi, anı fotoğrafları ve iliştirilmiş gerçek şiir notu"
         hidden
       >
         <p class="tap-hint" id="tap-hint">
           Buketi salla, şakayıklara dokun veya nota tıkla ✨
         </p>
+
+        <!-- 4 Tilted Polaroid Keepsake Photos Pinned to Corners -->
+        <div class="corner-photos" aria-label="Anı fotoğrafları">
+          <button
+            type="button"
+            class="corner-photo pos-tl"
+            data-photo-idx="0"
+            data-rot="-8"
+            data-orientation="portrait"
+            aria-label="Fotoğraf 1 büyüt"
+          >
+            <span class="photo-pin" aria-hidden="true"></span>
+            <span class="photo-frame">
+              <img
+                src="./assets/photo-1.webp"
+                alt="Anımız 1"
+                draggable="false"
+                loading="eager"
+                decoding="async"
+              />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            class="corner-photo pos-tr"
+            data-photo-idx="1"
+            data-rot="7"
+            data-orientation="portrait"
+            aria-label="Fotoğraf 2 büyüt"
+          >
+            <span class="photo-pin" aria-hidden="true"></span>
+            <span class="photo-frame">
+              <img
+                src="./assets/photo-2.webp"
+                alt="Anımız 2"
+                draggable="false"
+                loading="eager"
+                decoding="async"
+              />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            class="corner-photo pos-bl"
+            data-photo-idx="2"
+            data-rot="6"
+            data-orientation="landscape"
+            aria-label="Fotoğraf 3 büyüt"
+          >
+            <span class="photo-pin" aria-hidden="true"></span>
+            <span class="photo-frame">
+              <img
+                src="./assets/photo-3.webp"
+                alt="Anımız 3"
+                draggable="false"
+                loading="eager"
+                decoding="async"
+              />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            class="corner-photo pos-br"
+            data-photo-idx="3"
+            data-rot="-7"
+            data-orientation="portrait"
+            aria-label="Fotoğraf 4 büyüt"
+          >
+            <span class="photo-pin" aria-hidden="true"></span>
+            <span class="photo-frame">
+              <img
+                src="./assets/photo-4.webp"
+                alt="Anımız 4"
+                draggable="false"
+                loading="eager"
+                decoding="async"
+              />
+            </span>
+          </button>
+        </div>
 
         <!-- Single real embossed linen poem card: starts scaled down & pinned on the bouquet,
              and glides smoothly off to the side at full size when clicked -->
@@ -197,8 +280,38 @@
           </button>
         </nav>
       </section>
+
+      <!-- FLIP Expanding Polaroid Lightbox -->
+      <div
+        id="photo-lightbox"
+        class="photo-lightbox"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Büyütülmüş fotoğraf"
+        hidden
+      >
+        <div id="photo-expanded-card" class="photo-expanded-card">
+          <button
+            type="button"
+            id="photo-close-btn"
+            class="photo-close-btn"
+            aria-label="Fotoğrafı kapat"
+            title="Kapat"
+          >
+            ×
+          </button>
+          <img
+            id="photo-expanded-img"
+            class="photo-expanded-img"
+            src=""
+            alt="Büyütülmüş anı fotoğrafı"
+            draggable="false"
+          />
+          <span class="photo-expanded-caption" aria-hidden="true">✦</span>
+        </div>
+      </div>
     </main>
 
-    <script type="module" src="./main.js?v=6"></script>
+    <script type="module" src="./main.js?v=7"></script>
   </body>
 </html>

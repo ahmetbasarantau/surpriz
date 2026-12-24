@@ -1,5 +1,5 @@
-import { BouquetCanvas } from './bouquet.js?v=6';
-import { MusicBoxAudio } from './audio.js?v=6';
+import { BouquetCanvas } from './bouquet.js?v=7';
+import { MusicBoxAudio } from './audio.js?v=7';
 
 const giftStage = document.getElementById('gift-stage');
 const giftBtn = document.getElementById('gift-btn');
@@ -10,6 +10,12 @@ const bouquetStage = document.getElementById('bouquet-stage');
 const poemCard = document.getElementById('poem-card');
 const noteCloseBtn = document.getElementById('note-close-btn');
 const tapHint = document.getElementById('tap-hint');
+
+const cornerPhotoBtns = Array.from(document.querySelectorAll('.corner-photo'));
+const photoLightbox = document.getElementById('photo-lightbox');
+const photoExpandedCard = document.getElementById('photo-expanded-card');
+const photoExpandedImg = document.getElementById('photo-expanded-img');
+const photoCloseBtn = document.getElementById('photo-close-btn');
 
 const toggleCardBtn = document.getElementById('toggle-card-btn');
 const toggleCardLabel = document.getElementById('toggle-card-label');
@@ -22,6 +28,9 @@ const audio = new MusicBoxAudio(bgMusic);
 let opened = false;
 let noteOpen = false;
 let interactedOnce = false;
+let activePhotoBtn = null;
+let photoAnimating = false;
+let photoCloseTimer = null;
 
 const noteAnchor = {
   x: window.innerWidth * 0.56,
@@ -152,6 +161,7 @@ function updateAudioUi(on) {
 function setNoteState(open) {
   if (noteOpen === open) return;
   noteOpen = open;
+  document.body.classList.toggle('is-note-open', noteOpen);
   if (!interactedOnce) {
     interactedOnce = true;
     tapHint.classList.add('is-faded');
@@ -166,6 +176,119 @@ function setNoteState(open) {
 
   toggleCardBtn.setAttribute('aria-pressed', noteOpen ? 'true' : 'false');
   toggleCardLabel.textContent = noteOpen ? 'Notu İliştir' : 'Notu Oku 💌';
+}
+
+function revealCornerPhotos() {
+  cornerPhotoBtns.forEach((btn, idx) => {
+    setTimeout(() => {
+      btn.classList.add('is-shown');
+    }, 480 + idx * 140);
+  });
+}
+
+function getFlipTransform(btn, cardEl) {
+  const srcRect = btn.getBoundingClientRect();
+  const dstRect = cardEl.getBoundingClientRect();
+  const srcCx = srcRect.left + srcRect.width * 0.5;
+  const srcCy = srcRect.top + srcRect.height * 0.5;
+  const dstCx = dstRect.left + dstRect.width * 0.5;
+  const dstCy = dstRect.top + dstRect.height * 0.5;
+  const dx = srcCx - dstCx;
+  const dy = srcCy - dstCy;
+  const scale = dstRect.width > 0 ? srcRect.width / dstRect.width : 0.25;
+  const rot = Number(btn.dataset.rot || 0);
+  return `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) rotate(${rot}deg) scale(${scale.toFixed(
+    4
+  )})`;
+}
+
+function openPhoto(btn) {
+  if (photoAnimating || activePhotoBtn === btn) return;
+  if (photoCloseTimer) {
+    clearTimeout(photoCloseTimer);
+    photoCloseTimer = null;
+  }
+
+  // Tuck poem card back onto the bouquet so the photo takes full center stage
+  if (noteOpen) {
+    setNoteState(false);
+  }
+  if (!interactedOnce) {
+    interactedOnce = true;
+    tapHint.classList.add('is-faded');
+  }
+
+  const img = btn.querySelector('img');
+  if (!img) return;
+
+  activePhotoBtn = btn;
+  photoAnimating = true;
+  photoExpandedImg.src = img.currentSrc || img.src;
+  photoExpandedImg.alt = img.alt || 'Anı fotoğrafı';
+
+  const startFlight = () => {
+    photoLightbox.hidden = false;
+    // Place expanded Polaroid directly over the corner thumbnail first (no transition)
+    photoExpandedCard.style.transition = 'none';
+    photoExpandedCard.style.transform = 'none';
+    // Measure natural centered destination rect, then snap to corner origin
+    void photoExpandedCard.offsetWidth;
+    const fromTransform = getFlipTransform(btn, photoExpandedCard);
+    photoExpandedCard.style.transform = fromTransform;
+    photoExpandedCard.style.opacity = '1';
+    btn.classList.add('is-flying-out');
+
+    // Force reflow before flying smoothly to screen center
+    void photoExpandedCard.offsetWidth;
+    photoExpandedCard.style.transition =
+      'transform 0.56s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease';
+    photoExpandedCard.style.transform = 'translate3d(0, 0, 0) rotate(0deg) scale(1)';
+    photoLightbox.classList.add('is-open');
+
+    if (typeof audio.playPetalChime === 'function') {
+      audio.playPetalChime();
+    }
+
+    setTimeout(() => {
+      photoAnimating = false;
+    }, 580);
+  };
+
+  if (photoExpandedImg.complete && photoExpandedImg.naturalWidth > 0) {
+    startFlight();
+  } else {
+    photoExpandedImg.onload = () => {
+      photoExpandedImg.onload = null;
+      startFlight();
+    };
+  }
+}
+
+function closePhoto() {
+  if (!activePhotoBtn || photoAnimating) return;
+  const btn = activePhotoBtn;
+  photoAnimating = true;
+
+  // Measure target corner position cleanly before flying back
+  photoExpandedCard.style.transition = 'none';
+  photoExpandedCard.style.transform = 'translate3d(0, 0, 0) rotate(0deg) scale(1)';
+  void photoExpandedCard.offsetWidth;
+  const backTransform = getFlipTransform(btn, photoExpandedCard);
+
+  photoExpandedCard.style.transition =
+    'transform 0.44s cubic-bezier(0.32, 0.08, 0.24, 1), opacity 0.32s ease';
+  photoExpandedCard.style.transform = backTransform;
+  photoLightbox.classList.remove('is-open');
+
+  photoCloseTimer = setTimeout(() => {
+    btn.classList.remove('is-flying-out');
+    photoLightbox.hidden = true;
+    photoExpandedCard.style.transition = 'none';
+    photoExpandedCard.style.transform = 'none';
+    activePhotoBtn = null;
+    photoAnimating = false;
+    photoCloseTimer = null;
+  }, 450);
 }
 
 function openGift() {
@@ -188,6 +311,7 @@ function openGift() {
   setTimeout(() => {
     bouquetStage.hidden = false;
     bouquet.startBloom();
+    revealCornerPhotos();
     requestAnimationFrame(() => {
       bouquetStage.classList.add('is-visible');
     });
@@ -202,6 +326,29 @@ function openGift() {
 }
 
 giftBtn.addEventListener('click', openGift);
+
+cornerPhotoBtns.forEach((btn) => {
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openPhoto(btn);
+  });
+});
+
+photoCloseBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  closePhoto();
+});
+
+photoExpandedCard.addEventListener('click', (e) => {
+  e.stopPropagation();
+  closePhoto();
+});
+
+photoLightbox.addEventListener('click', (e) => {
+  if (e.target === photoLightbox) {
+    closePhoto();
+  }
+});
 
 poemCard.addEventListener('click', (e) => {
   e.stopPropagation();
@@ -237,8 +384,12 @@ window.addEventListener('resize', () => {
 });
 
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && noteOpen) {
-    setNoteState(false);
+  if (e.key === 'Escape') {
+    if (activePhotoBtn) {
+      closePhoto();
+    } else if (noteOpen) {
+      setNoteState(false);
+    }
   }
 });
 
