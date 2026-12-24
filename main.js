@@ -1,5 +1,5 @@
-import { BouquetCanvas } from './bouquet.js?v=7';
-import { MusicBoxAudio } from './audio.js?v=7';
+import { BouquetCanvas } from './bouquet.js?v=8';
+import { MusicBoxAudio } from './audio.js?v=8';
 
 const giftStage = document.getElementById('gift-stage');
 const giftBtn = document.getElementById('gift-btn');

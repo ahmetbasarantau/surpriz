@@ -129,19 +129,7 @@ button {
   transition: opacity 0.38s ease, transform 0.48s ease;
 }
 
-.gift-hint {
-  font-size: 0.82rem;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: rgba(252, 236, 222, 0.72);
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
-  animation: hintBreath 2.8s ease-in-out infinite;
-  transition: opacity 0.32s ease;
-}
-
-.gift-stage.is-opening .gift-dedication,
-.gift-stage.is-opening .gift-hint {
+.gift-stage.is-opening .gift-dedication {
   opacity: 0;
   transform: translateY(-10px);
 }
@@ -311,65 +299,6 @@ button {
   opacity: 0;
 }
 
-/* Delicate embossed hanging gift tag pinned neatly on the right side */
-.gift-tag {
-  position: absolute;
-  left: 56%;
-  top: 56%;
-  transform-origin: top center;
-  transform: rotate(-7deg);
-  z-index: 6;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  pointer-events: none;
-  filter: drop-shadow(0 8px 16px rgba(18, 4, 10, 0.44));
-  transition: transform 0.64s cubic-bezier(0.22, 1, 0.36, 1) 0.16s,
-    opacity 0.46s ease 0.2s;
-}
-
-.gift-stage.is-opening .gift-tag {
-  transform: translateY(36px) rotate(12deg) scale(0.92);
-  opacity: 0;
-}
-
-.gift-tag-string {
-  width: 1.5px;
-  height: 12px;
-  background: linear-gradient(180deg, #b88c5a, #e8c796);
-}
-
-.gift-tag-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-  min-width: 96px;
-  padding: 7px 13px 8px;
-  border-radius: 6px;
-  background: linear-gradient(155deg, #fffbf5 0%, #f2e4d3 100%);
-  border: 1px solid rgba(186, 146, 94, 0.58);
-  box-shadow: inset 0 0 0 2px rgba(255, 250, 244, 0.72);
-}
-
-.gift-tag-ornament {
-  font-family: var(--font-serif);
-  font-size: 0.85rem;
-  line-height: 1;
-  color: #b07f52;
-}
-
-.gift-tag-text {
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-weight: 600;
-  font-size: 1.06rem;
-  line-height: 1.1;
-  color: #6b1a31;
-  white-space: nowrap;
-}
-
 @keyframes giftFloat {
   0%,
   100% {
@@ -398,16 +327,6 @@ button {
   }
   to {
     opacity: 0;
-  }
-}
-
-@keyframes hintBreath {
-  0%,
-  100% {
-    opacity: 0.56;
-  }
-  50% {
-    opacity: 0.92;
   }
 }
 
