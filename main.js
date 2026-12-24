@@ -6,7 +6,10 @@ const envelopeBtn = document.getElementById('envelope-btn');
 const unsealCta = document.getElementById('unseal-cta');
 
 const bouquetStage = document.getElementById('bouquet-stage');
+const attachedNoteBtn = document.getElementById('attached-note');
+const noteOverlay = document.getElementById('note-overlay');
 const poemCard = document.getElementById('poem-card');
+const noteCloseBtn = document.getElementById('note-close-btn');
 const poemLines = Array.from(document.querySelectorAll('.poem-line'));
 const tapHint = document.getElementById('tap-hint');
 
@@ -19,16 +22,31 @@ const canvas = document.getElementById('bouquet-canvas');
 const audio = new MusicBoxAudio();
 
 let opened = false;
-let cardVisible = true;
-let tappedOnce = false;
+let noteOpen = false;
+let poemRevealedOnce = false;
+let interactedOnce = false;
+let noteCloseTimer = null;
 
 const bouquet = new BouquetCanvas(canvas, {
   onBloomTap: () => {
     audio.playPetalChime();
-    if (!tappedOnce) {
-      tappedOnce = true;
+    if (!interactedOnce) {
+      interactedOnce = true;
       tapHint.classList.add('is-faded');
     }
+  },
+  onNoteAnchorUpdate: ({ x, y, rot, scale, visible }) => {
+    if (!visible) {
+      attachedNoteBtn.classList.remove('is-shown');
+      return;
+    }
+    attachedNoteBtn.classList.add('is-shown');
+    const deg = -7 + (rot * 180) / Math.PI;
+    attachedNoteBtn.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(
+      1
+    )}px, 0) translate(-50%, -50%) rotate(${deg.toFixed(2)}deg) scale(${scale.toFixed(
+      3
+    )})`;
   },
 });
 
@@ -38,13 +56,59 @@ function updateAudioUi(on) {
   audioBtn.classList.toggle('is-muted', !on);
 }
 
-function revealPoemStaggered() {
-  const delays = [650, 1220, 1780, 2360, 2960];
+function revealPoemLines() {
+  if (poemRevealedOnce) {
+    poemLines.forEach((line) => line.classList.add('is-shown'));
+    return;
+  }
+  poemRevealedOnce = true;
+  const delays = [240, 620, 1000, 1380, 1780];
   poemLines.forEach((line, idx) => {
     setTimeout(() => {
       line.classList.add('is-shown');
-    }, delays[idx] ?? idx * 550 + 600);
+    }, delays[idx] ?? idx * 380 + 240);
   });
+}
+
+function openNote() {
+  if (noteOpen) return;
+  noteOpen = true;
+  if (noteCloseTimer) {
+    clearTimeout(noteCloseTimer);
+    noteCloseTimer = null;
+  }
+  if (!interactedOnce) {
+    interactedOnce = true;
+    tapHint.classList.add('is-faded');
+  }
+
+  bouquet.setNoteExpanded(true);
+  noteOverlay.hidden = false;
+  requestAnimationFrame(() => {
+    noteOverlay.classList.add('is-open');
+  });
+  revealPoemLines();
+
+  toggleCardBtn.setAttribute('aria-pressed', 'true');
+  toggleCardLabel.textContent = 'Notu Kapat';
+  audio.playUnsealChord();
+}
+
+function closeNote() {
+  if (!noteOpen) return;
+  noteOpen = false;
+
+  noteOverlay.classList.remove('is-open');
+  bouquet.setNoteExpanded(false);
+  toggleCardBtn.setAttribute('aria-pressed', 'false');
+  toggleCardLabel.textContent = 'Notu Aç 💌';
+  audio.playPetalChime();
+
+  noteCloseTimer = setTimeout(() => {
+    if (!noteOpen) {
+      noteOverlay.hidden = true;
+    }
+  }, 420);
 }
 
 function openSurprise() {
@@ -56,12 +120,11 @@ function openSurprise() {
   updateAudioUi(true);
   audio.playUnsealChord();
 
-  // Burst sparkles & rose petals from center of wax seal
+  // Gentle golden sparkles from wax seal + immediate cascading shower of flower petals (taç yaprak)
   const rect = envelopeBtn.getBoundingClientRect();
   const sx = rect.left + rect.width * 0.5;
   const sy = rect.top + rect.height * 0.55;
-  bouquet.spawnBurstAt(sx, sy, 36);
-  // Immediately release a lush cascading shower of peony petals from the top
+  bouquet.spawnSealSparkles(sx, sy);
   bouquet.triggerOpeningPetalFall();
 
   envelopeStage.classList.add('is-opening');
@@ -73,7 +136,6 @@ function openSurprise() {
     requestAnimationFrame(() => {
       bouquetStage.classList.add('is-visible');
     });
-    revealPoemStaggered();
 
     setTimeout(() => {
       envelopeStage.style.display = 'none';
@@ -84,13 +146,38 @@ function openSurprise() {
 envelopeBtn.addEventListener('click', openSurprise);
 unsealCta.addEventListener('click', openSurprise);
 
+attachedNoteBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  openNote();
+});
+
 toggleCardBtn.addEventListener('click', () => {
-  cardVisible = !cardVisible;
-  poemCard.classList.toggle('is-hidden', !cardVisible);
-  toggleCardBtn.setAttribute('aria-pressed', cardVisible ? 'true' : 'false');
-  toggleCardLabel.textContent = cardVisible ? 'Mektubu Gizle' : 'Mektubu Oku';
-  bouquet.setCardVisible(cardVisible);
-  audio.playPetalChime();
+  if (noteOpen) {
+    closeNote();
+  } else {
+    openNote();
+  }
+});
+
+noteCloseBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  closeNote();
+});
+
+noteOverlay.addEventListener('click', (e) => {
+  if (e.target === noteOverlay) {
+    closeNote();
+  }
+});
+
+poemCard.addEventListener('click', (e) => {
+  e.stopPropagation();
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && noteOpen) {
+    closeNote();
+  }
 });
 
 showerBtn.addEventListener('click', () => {

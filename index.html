@@ -28,10 +28,10 @@
   </head>
   <body>
     <main class="stage-root">
-      <!-- Full-screen painterly bouquet canvas -->
+      <!-- Full-screen bouquet & falling petal canvas -->
       <canvas
         id="bouquet-canvas"
-        aria-label="Animasyonlu çiçek buketi"
+        aria-label="Animasyonlu şakayık buketi"
       ></canvas>
 
       <!-- Subtle vignette overlay for cinematic candlelight depth -->
@@ -101,21 +101,81 @@
         </button>
       </section>
 
-      <!-- ACT 2: Bouquet & Linen Poem Card -->
+      <!-- ACT 2: Peony Bouquet & Tucked Expandable Note -->
       <section
         id="bouquet-stage"
         class="bouquet-stage"
-        aria-label="Buket ve şiir kartı"
+        aria-label="Şakayık buketi ve iliştirilmiş not"
         hidden
       >
-        <p class="tap-hint" id="tap-hint">Çiçeklere dokunabilirsin ✨</p>
+        <p class="tap-hint" id="tap-hint">Bukete dokun veya notu aç ✨</p>
 
-        <!-- Embossed ivory linen florist poem card -->
-        <article
-          id="poem-card"
-          class="poem-card"
-          aria-live="polite"
+        <!-- Charming florist mini-note physically tucked onto the bouquet -->
+        <button
+          type="button"
+          id="attached-note"
+          class="attached-note"
+          aria-label="Bukete iliştirilmiş notu aç"
         >
+          <span class="note-pin" aria-hidden="true"></span>
+          <span class="note-inner">
+            <span class="note-flourish" aria-hidden="true">❧</span>
+            <span class="note-label">Notu Aç</span>
+          </span>
+        </button>
+
+        <!-- Minimal floating action bar -->
+        <nav class="action-bar" aria-label="Sürpriz kontrolleri">
+          <button
+            type="button"
+            id="toggle-card-btn"
+            class="action-pill"
+            aria-pressed="false"
+          >
+            <span id="toggle-card-label">Notu Aç 💌</span>
+          </button>
+
+          <button
+            type="button"
+            id="shower-btn"
+            class="action-pill action-pill-accent"
+          >
+            Çiçek Yağmuru 🌸
+          </button>
+
+          <button
+            type="button"
+            id="audio-btn"
+            class="action-pill action-pill-icon"
+            aria-label="Müziği aç veya kapat"
+            aria-pressed="false"
+            title="Müzik"
+          >
+            <span class="audio-glyph" id="audio-glyph">♪</span>
+          </button>
+        </nav>
+      </section>
+
+      <!-- Expandable Centered Linen Poem Card Overlay -->
+      <div
+        id="note-overlay"
+        class="note-overlay"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Şiir notu"
+        hidden
+      >
+        <article id="poem-card" class="poem-card" aria-live="polite">
+          <button
+            type="button"
+            id="note-close-btn"
+            class="note-close-btn"
+            aria-label="Notu kapat"
+            title="Kapat"
+          >
+            ×
+          </button>
+
           <span class="card-corner corner-tl" aria-hidden="true"></span>
           <span class="card-corner corner-tr" aria-hidden="true"></span>
           <span class="card-corner corner-bl" aria-hidden="true"></span>
@@ -143,38 +203,7 @@
             <span class="divider-line"></span>
           </div>
         </article>
-
-        <!-- Minimal floating action bar -->
-        <nav class="action-bar" aria-label="Sürpriz kontrolleri">
-          <button
-            type="button"
-            id="toggle-card-btn"
-            class="action-pill"
-            aria-pressed="true"
-          >
-            <span id="toggle-card-label">Mektubu Gizle</span>
-          </button>
-
-          <button
-            type="button"
-            id="shower-btn"
-            class="action-pill action-pill-accent"
-          >
-            Çiçek Yağmuru 🌸
-          </button>
-
-          <button
-            type="button"
-            id="audio-btn"
-            class="action-pill action-pill-icon"
-            aria-label="Müziği aç veya kapat"
-            aria-pressed="false"
-            title="Müzik"
-          >
-            <span class="audio-glyph" id="audio-glyph">♪</span>
-          </button>
-        </nav>
-      </section>
+      </div>
     </main>
 
     <script type="module" src="./main.js"></script>
