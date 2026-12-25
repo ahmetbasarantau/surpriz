@@ -1035,15 +1035,15 @@ button {
 }
 
 .action-pill-secret {
-  opacity: 0.72;
-  font-size: 0.96rem;
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 224, 206, 0.14);
+  opacity: 0.42;
+  color: rgba(255, 236, 224, 0.72);
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 224, 206, 0.10);
 }
 
 .action-pill-secret:hover {
-  opacity: 1;
-  background: rgba(226, 118, 146, 0.22);
+  opacity: 0.85;
+  background: rgba(255, 255, 255, 0.12);
 }
 
 @media (max-width: 420px) {
