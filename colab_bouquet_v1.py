@@ -302,6 +302,7 @@ def main():
     inpaint_pipe = StableDiffusionXLInpaintPipeline.from_pretrained(
         "OzzyGT/RealVisXL_V4.0_inpainting",
         torch_dtype=torch.float16,
+        variant="fp16",
         use_safetensors=True,
     ).to("cuda")
     inpaint_pipe.scheduler = DPMSolverMultistepScheduler.from_config(
@@ -357,11 +358,19 @@ def main():
     # ------------------------------------------------------------------
     t0 = time.time()
     print("\n[STAGE 4a] Generating 12 macro peony petals with RealVisXL_V4.0...", flush=True)
-    sdxl = StableDiffusionXLPipeline.from_pretrained(
-        "SG161222/RealVisXL_V4.0",
-        torch_dtype=torch.float16,
-        use_safetensors=True,
-    ).to("cuda")
+    try:
+        sdxl = StableDiffusionXLPipeline.from_pretrained(
+            "SG161222/RealVisXL_V4.0",
+            torch_dtype=torch.float16,
+            variant="fp16",
+            use_safetensors=True,
+        ).to("cuda")
+    except OSError:
+        sdxl = StableDiffusionXLPipeline.from_pretrained(
+            "SG161222/RealVisXL_V4.0",
+            torch_dtype=torch.float16,
+            use_safetensors=True,
+        ).to("cuda")
     sdxl.scheduler = DPMSolverMultistepScheduler.from_config(
         sdxl.scheduler.config, use_karras_sigmas=True
     )
