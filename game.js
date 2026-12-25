@@ -357,6 +357,8 @@ export class AhmetGame {
     this.voiceSeq = 0;
     this.fallbackAudio = null;
     this.lastPoolChoice = new WeakMap();
+    this.slipperPhase = 0; // 0: abaov, 1: 37msin (mandatory after abaov), 2: tiq tiq
+    this.slipperSeenAll = false;
 
     this.canvas = overlayEl.querySelector('#game-canvas');
     this.ctx = this.canvas.getContext('2d');
@@ -700,6 +702,21 @@ export class AhmetGame {
 
   _pickFromPool(pool) {
     if (!Array.isArray(pool) || pool.length === 0) return null;
+    if (pool === QUOTES.slipper && pool.length >= 3) {
+      if (this.slipperPhase === 0) {
+        this.slipperPhase = 1;
+        return pool[0];
+      }
+      if (this.slipperPhase === 1) {
+        this.slipperPhase = this.slipperSeenAll
+          ? (Math.random() < 0.6 ? 2 : 0)
+          : 2;
+        return pool[1];
+      }
+      this.slipperSeenAll = true;
+      this.slipperPhase = 0;
+      return pool[2];
+    }
     if (pool.length === 1) return pool[0];
     const prev = this.lastPoolChoice.get(pool);
     let idx = Math.floor(Math.random() * pool.length);
@@ -1996,7 +2013,7 @@ export class AhmetGame {
       }
     }
 
-    if (!projTooth) {
+    if (!projTooth && (this.ko || this.hp - pr.damage > 0)) {
       this._sayPool(QUOTES[pr.type], true);
     }
     this._applyDamage(pr.damage);
