@@ -1,4 +1,5 @@
-// "Ahmet'i Döv" V4 — Pure AI-Inpainted Injury Layers (dmg1/dmg2/soot), Real Tomato Splat & Füze!
+// "Ahmet'i Döv" V5 — Pure Colab AI-Inpainted Injuries (dmg1/dmg2/soot), Tooth Knockout,
+// Elastic Cheek-Pinch, Warm Closed-Mouth Relief & Slumped Eyes-Closed KO.
 // Lazy-loaded when clicking the discreet monochrome outline icon next to ♪.
 // Voice recording slots are intentionally left empty so the user can drop in
 // their own short clips later (no synthetic game SFX per request).
@@ -17,6 +18,7 @@ const CORE_FRAMES = [
   'idle', 'blink-half', 'blink',
   'slap-left-1', 'slap-left-2', 'slap-left-3', 'slap-left-4',
   'slap-right-1', 'slap-right-2', 'slap-right-3', 'slap-right-4',
+  'relief-1', 'relief-2', 'pinch-left', 'pinch-right', 'ko-1', 'ko-2',
 ];
 
 const EXTRA_FRAMES = [
@@ -116,6 +118,12 @@ const ANIMS = {
     { frame: 'happy-1', hold: 200, fade: 110 },
     { frame: 'idle', hold: 0, fade: 185 },
   ],
+  relief: [
+    { frame: 'relief-1', hold: 180, fade: 95 },
+    { frame: 'relief-2', hold: 880, fade: 150 },
+    { frame: 'relief-1', hold: 260, fade: 130 },
+    { frame: 'idle', hold: 0, fade: 210 },
+  ],
   blink: [
     { frame: 'blink-half', hold: 42, fade: 32 },
     { frame: 'blink', hold: 88, fade: 36 },
@@ -156,11 +164,9 @@ const ANIMS = {
   ],
 };
 
-const DIZZY_LOOP = [
-  { frame: 'dizzy-1', hold: 400, fade: 190 },
-  { frame: 'dizzy-2', hold: 340, fade: 180 },
-  { frame: 'dizzy-3', hold: 400, fade: 190 },
-  { frame: 'dizzy-2', hold: 340, fade: 180 },
+const KO_LOOP = [
+  { frame: 'ko-1', hold: 1150, fade: 520 },
+  { frame: 'ko-2', hold: 1150, fade: 520 },
 ];
 
 const QUOTES = {
@@ -238,7 +244,19 @@ const QUOTES = {
   ],
   ko: [
     'Tamam pes ettim, affet beni 🥺',
-    'Yıldızlar dönüyooor...',
+    'Işıklar söndü galiba... 😵',
+    'Bayıldım, su dökme sakın...',
+  ],
+  tooth: [
+    'DİŞİM KIRILDI!! 🦷😭',
+    'ÖN DİŞİM DÜŞTÜ YA!!',
+    'AĞZIMDA DİŞ KALMADI!! 😭',
+  ],
+  pinchShake: [
+    'Ayy yanağım koptu ya! 😂',
+    'Bırak kızardım resmen!',
+    'Teyze gibi sıkma ya!',
+    'Tamam tamam seviyorum bırak 😂',
   ],
 };
 
@@ -346,6 +364,9 @@ export class AhmetGame {
     this.wetLevel = 0;
     this.sootLevel = 0; // 0..1 explosion soot layer after missile hit
     this.bandaids = [];
+    this.mouthHits = 0;
+    this.teethLost = 0;
+    this.toothBroken = false;
 
     // Anatomical per-zone damage state (drives real AI dmg1/dmg2 layer masks!)
     this.injury = {
@@ -417,6 +438,7 @@ export class AhmetGame {
     this.comicPops = [];
     this.projectiles = [];
     this.waterStreams = [];
+    this.flyingTeeth = [];
 
     this.speechTimer = 0;
     this.lastSpeechAt = 0;
@@ -465,8 +487,11 @@ export class AhmetGame {
     this.loadingEl.textContent = 'Ahmet hazırlanıyor... ✨';
 
     this.loadingPromise = (async () => {
-      // Phase 1: landmarks, fx-tomato, core clean frames + idle dmg1/dmg2/soot
-      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=14')
+      // Phase 1: landmarks, fx-tomato, core clean frames + priority dmg1/dmg2/soot layers
+      const phase1DmgKeys = ['idle', 'slap-left-2', 'slap-right-2', 'ko-1', 'ko-2'];
+      const phase1DmgSet = new Set(phase1DmgKeys);
+
+      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=15')
         .then((r) => (r.ok ? r.json() : {}))
         .then((d) => {
           this.landmarks = d;
@@ -475,33 +500,33 @@ export class AhmetGame {
           this.landmarks = {};
         });
 
-      const tomPromise = this._loadImg('./assets/ahmet/fx-tomato.webp?v=14', null, '').then((im) => {
+      const tomPromise = this._loadImg('./assets/ahmet/fx-tomato.webp?v=15', null, '').then((im) => {
         this.fxTomato = im;
       });
 
       await Promise.all([
         lmkPromise,
         tomPromise,
-        ...CORE_FRAMES.map((n) => this._loadImg(`./assets/ahmet/${n}.webp?v=14`, this.sprites, n)),
-        this._loadImg('./assets/ahmet/dmg1/idle.webp?v=14', this.dmg1, 'idle'),
-        this._loadImg('./assets/ahmet/dmg2/idle.webp?v=14', this.dmg2, 'idle'),
-        this._loadImg('./assets/ahmet/soot/idle.webp?v=14', this.soot, 'idle'),
+        ...CORE_FRAMES.map((n) => this._loadImg(`./assets/ahmet/${n}.webp?v=15`, this.sprites, n)),
+        ...phase1DmgKeys.map((n) => this._loadImg(`./assets/ahmet/dmg1/${n}.webp?v=15`, this.dmg1, n)),
+        ...phase1DmgKeys.map((n) => this._loadImg(`./assets/ahmet/dmg2/${n}.webp?v=15`, this.dmg2, n)),
+        this._loadImg('./assets/ahmet/soot/idle.webp?v=15', this.soot, 'idle'),
       ]);
 
       this.spritesReady = true;
       this.loadingEl.hidden = true;
 
-      // Phase 2: stream remaining 37 clean frames + all dmg1, dmg2, soot overlays in background
+      // Phase 2: stream remaining clean frames + all dmg1, dmg2, soot overlays in background
       Promise.all([
-        ...EXTRA_FRAMES.map((n) => this._loadImg(`./assets/ahmet/${n}.webp?v=14`, this.sprites, n)),
-        ...ALL_FRAMES.filter((n) => n !== 'idle').map((n) =>
-          this._loadImg(`./assets/ahmet/dmg1/${n}.webp?v=14`, this.dmg1, n)
+        ...EXTRA_FRAMES.map((n) => this._loadImg(`./assets/ahmet/${n}.webp?v=15`, this.sprites, n)),
+        ...ALL_FRAMES.filter((n) => !phase1DmgSet.has(n)).map((n) =>
+          this._loadImg(`./assets/ahmet/dmg1/${n}.webp?v=15`, this.dmg1, n)
+        ),
+        ...ALL_FRAMES.filter((n) => !phase1DmgSet.has(n)).map((n) =>
+          this._loadImg(`./assets/ahmet/dmg2/${n}.webp?v=15`, this.dmg2, n)
         ),
         ...ALL_FRAMES.filter((n) => n !== 'idle').map((n) =>
-          this._loadImg(`./assets/ahmet/dmg2/${n}.webp?v=14`, this.dmg2, n)
-        ),
-        ...ALL_FRAMES.filter((n) => n !== 'idle').map((n) =>
-          this._loadImg(`./assets/ahmet/soot/${n}.webp?v=14`, this.soot, n)
+          this._loadImg(`./assets/ahmet/soot/${n}.webp?v=15`, this.soot, n)
         ),
       ]).catch(() => {});
     })();
@@ -609,17 +634,25 @@ export class AhmetGame {
       const x = e.clientX;
       const y = e.clientY;
       if (this.activeTool === 'pinch') {
+        if (this.ko) return;
         const uv = this._screenToUV(x, y);
         if (uv.u >= -0.05 && uv.u <= 1.05 && uv.v >= -0.05 && uv.v <= 1.05) {
+          const side = uv.u < 0.5 ? 'left' : 'right';
           this.pinch = {
             startX: x,
             startY: y,
             curX: x,
             curY: y,
-            u: clamp(uv.u, 0, 1),
-            v: clamp(uv.v, 0, 1),
+            lastX: x,
+            lastY: y,
+            u: clamp(uv.u, 0.12, 0.88),
+            v: clamp(uv.v, 0.18, 0.78),
+            side,
+            shakeAccum: 0,
           };
-          this._playAnim('happy', true);
+          this.animQueue = [];
+          this.idleActionTimer = 1.6;
+          this._transitionTo(side === 'left' ? 'pinch-left' : 'pinch-right', 110);
           this._say(pickRandom(QUOTES.pinch));
           this._playVoiceSlot('pinch');
         }
@@ -637,17 +670,39 @@ export class AhmetGame {
 
     this._onPointerMove = (e) => {
       if (this.pinch) {
+        const stepDist = Math.hypot(e.clientX - this.pinch.lastX, e.clientY - this.pinch.lastY);
+        this.pinch.shakeAccum += stepDist;
+        this.pinch.lastX = e.clientX;
+        this.pinch.lastY = e.clientY;
         this.pinch.curX = e.clientX;
         this.pinch.curY = e.clientY;
-        if (Math.random() > 0.72) {
+        this.idleActionTimer = Math.max(this.idleActionTimer, 1.5);
+
+        if (this.pinch.shakeAccum > 165) {
+          this.pinch.shakeAccum = 0;
+          this._say(pickRandom(QUOTES.pinchShake), true);
+          const count = 2 + (Math.random() > 0.5 ? 1 : 0);
+          for (let k = 0; k < count; k++) {
+            this.hearts.push({
+              x: e.clientX + (Math.random() - 0.5) * 28,
+              y: e.clientY - 12,
+              vx: (Math.random() - 0.5) * 44,
+              vy: -(52 + Math.random() * 48),
+              size: 10 + Math.random() * 8,
+              age: 0,
+              life: 1.05,
+              color: k % 2 === 0 ? '#ff9eb5' : '#ffd6a5',
+            });
+          }
+        } else if (Math.random() > 0.80) {
           this.hearts.push({
             x: e.clientX + (Math.random() - 0.5) * 20,
             y: e.clientY - 10,
             vx: (Math.random() - 0.5) * 32,
             vy: -(48 + Math.random() * 40),
-            size: 10 + Math.random() * 8,
+            size: 9 + Math.random() * 7,
             age: 0,
-            life: 1.0,
+            life: 0.95,
             color: '#ffd6a5',
           });
         }
@@ -696,8 +751,25 @@ export class AhmetGame {
 
     this._onPointerUp = (e) => {
       if (this.pinch) {
+        const pullDx = clamp((this.pinch.curX - this.pinch.startX) / this.drawW, -0.26, 0.26);
+        const pullDy = clamp((this.pinch.curY - this.pinch.startY) / this.drawH, -0.22, 0.22);
+        const pu = this.pinch.u;
+        const pv = this.pinch.v;
+        // Juicy elastic jelly snap-back impulse
+        for (const vt of this.verts) {
+          const d = Math.hypot(vt.u - pu, vt.v - pv);
+          if (d < 0.36) {
+            const w = Math.pow(1 - d / 0.36, 1.35);
+            vt.vx -= pullDx * w * 26;
+            vt.vy -= pullDy * w * 26;
+          }
+        }
+        this.recoilVx -= pullDx * 540;
+        this.recoilVy -= pullDy * 220;
+        this.recoilVrot -= pullDx * 3.8;
         this.pinch = null;
-        this.recoilVx += (Math.random() - 0.5) * 90;
+        this.animQueue = [];
+        this._transitionTo('idle', 240);
       }
       if (this.gesture && e.pointerId === this.gesture.id) {
         if (!this.gesture.triggered) {
@@ -758,7 +830,7 @@ export class AhmetGame {
   }
 
   _playAnim(key, force = false) {
-    if (this.ko && key !== 'happy') return;
+    if (this.ko && key !== 'relief' && key !== 'happy') return;
     const seq = ANIMS[key];
     if (!seq || seq.length === 0) return;
     if (!force && this.animQueue.length > 0 && key === 'blink') return;
@@ -787,8 +859,10 @@ export class AhmetGame {
       this.ko = true;
       this.animQueue = [];
       this.dizzyIdx = 0;
-      this.dizzyTimer = 0.25;
-      this._transitionTo('dizzy-1', 170);
+      this.dizzyTimer = 1.05;
+      this._transitionTo('ko-1', 240);
+      this.recoilVy += 95;
+      this.recoilVrot += 0.55;
       this.koBanner.hidden = false;
       this._say(pickRandom(QUOTES.ko), true);
       this._playVoiceSlot('ko');
@@ -868,57 +942,72 @@ export class AhmetGame {
       recoilSign = 0;
       dmg = 12;
       quotePool = QUOTES.chin;
-      this.injury.mouth = clamp(this.injury.mouth + 0.40, 0, 1);
-      this.injury.nose = clamp(this.injury.nose + 0.16, 0, 1);
+      this.injury.mouth = clamp(this.injury.mouth + 0.46, 0, 1);
+      this.injury.nose = clamp(this.injury.nose + 0.22, 0, 1);
     } else if (kind === 'hook-left') {
       animKey = 'hookLeft';
       recoilSign = -1;
       dmg = 11;
-      this.injury.rightCheek = clamp(this.injury.rightCheek + 0.38, 0, 1);
-      this.injury.rightEye = clamp(this.injury.rightEye + 0.34, 0, 1);
+      this.injury.rightCheek = clamp(this.injury.rightCheek + 0.44, 0, 1);
+      this.injury.rightEye = clamp(this.injury.rightEye + 0.42, 0, 1);
       quotePool = this.injury.rightEye > 0.4 ? QUOTES.eye : QUOTES.slap;
     } else if (kind === 'hook-right') {
       animKey = 'hookRight';
       recoilSign = 1;
       dmg = 11;
-      this.injury.leftCheek = clamp(this.injury.leftCheek + 0.38, 0, 1);
-      this.injury.leftEye = clamp(this.injury.leftEye + 0.34, 0, 1);
+      this.injury.leftCheek = clamp(this.injury.leftCheek + 0.44, 0, 1);
+      this.injury.leftEye = clamp(this.injury.leftEye + 0.42, 0, 1);
       quotePool = this.injury.leftEye > 0.4 ? QUOTES.eye : QUOTES.slap;
     } else {
       if (zone === 'leftEye') {
         animKey = 'slapRight';
         recoilSign = 1;
         quotePool = QUOTES.eye;
-        this.injury.leftEye = clamp(this.injury.leftEye + 0.36 * mult, 0, 1);
-        this.injury.leftCheek = clamp(this.injury.leftCheek + 0.18 * mult, 0, 1);
+        this.injury.leftEye = clamp(this.injury.leftEye + 0.44 * mult, 0, 1);
+        this.injury.leftCheek = clamp(this.injury.leftCheek + 0.24 * mult, 0, 1);
       } else if (zone === 'rightEye') {
         animKey = 'slapLeft';
         recoilSign = -1;
         quotePool = QUOTES.eye;
-        this.injury.rightEye = clamp(this.injury.rightEye + 0.36 * mult, 0, 1);
-        this.injury.rightCheek = clamp(this.injury.rightCheek + 0.18 * mult, 0, 1);
+        this.injury.rightEye = clamp(this.injury.rightEye + 0.44 * mult, 0, 1);
+        this.injury.rightCheek = clamp(this.injury.rightCheek + 0.24 * mult, 0, 1);
       } else if (zone === 'nose') {
         animKey = 'jabNose';
         recoilSign = 0;
         quotePool = QUOTES.nose;
-        this.injury.nose = clamp(this.injury.nose + 0.40 * mult, 0, 1);
-        this.injury.mouth = clamp(this.injury.mouth + 0.20 * mult, 0, 1);
+        this.injury.nose = clamp(this.injury.nose + 0.46 * mult, 0, 1);
+        this.injury.mouth = clamp(this.injury.mouth + 0.26 * mult, 0, 1);
       } else if (zone === 'mouth') {
         animKey = 'uppercut';
         recoilSign = 0;
         quotePool = QUOTES.chin;
-        this.injury.mouth = clamp(this.injury.mouth + 0.40 * mult, 0, 1);
+        this.injury.mouth = clamp(this.injury.mouth + 0.46 * mult, 0, 1);
       } else if (zone === 'leftCheek') {
         animKey = 'slapRight';
         recoilSign = 1;
-        this.injury.leftCheek = clamp(this.injury.leftCheek + 0.34 * mult, 0, 1);
-        this.injury.leftEye = clamp(this.injury.leftEye + 0.14 * mult, 0, 1);
+        this.injury.leftCheek = clamp(this.injury.leftCheek + 0.40 * mult, 0, 1);
+        this.injury.leftEye = clamp(this.injury.leftEye + 0.20 * mult, 0, 1);
       } else {
         animKey = 'slapLeft';
         recoilSign = -1;
-        this.injury.rightCheek = clamp(this.injury.rightCheek + 0.34 * mult, 0, 1);
-        this.injury.rightEye = clamp(this.injury.rightEye + 0.14 * mult, 0, 1);
+        this.injury.rightCheek = clamp(this.injury.rightCheek + 0.40 * mult, 0, 1);
+        this.injury.rightEye = clamp(this.injury.rightEye + 0.20 * mult, 0, 1);
       }
+    }
+
+    // Track mouth/lower-face strikes for tooth knockout
+    let toothKnockedNow = false;
+    if (zone === 'mouth' || kind === 'uppercut') {
+      this.mouthHits += strong ? 1.5 : 1;
+    } else if (zone === 'nose' && strong) {
+      this.mouthHits += 0.5;
+    }
+    if (
+      (this.teethLost === 0 && this.mouthHits >= 2.5) ||
+      (this.teethLost === 1 && this.mouthHits >= 5.5)
+    ) {
+      this._knockOutTooth(recoilSign || (Math.random() > 0.5 ? 1 : -1));
+      toothKnockedNow = true;
     }
 
     this._playAnim(animKey, true);
@@ -988,14 +1077,66 @@ export class AhmetGame {
       });
     }
 
-    if (this.combo >= 6 && this.combo % 4 === 0) {
-      this._say(pickRandom(QUOTES.combo), true);
-    } else {
-      this._say(pickRandom(quotePool));
+    if (!toothKnockedNow) {
+      if (this.combo >= 6 && this.combo % 4 === 0) {
+        this._say(pickRandom(QUOTES.combo), true);
+      } else {
+        this._say(pickRandom(quotePool));
+      }
     }
 
     this._playVoiceSlot('slap');
     this._applyDamage(dmg);
+  }
+
+  _knockOutTooth(dir = 1) {
+    this.teethLost += 1;
+    this.toothBroken = true;
+    const lm = this._getLiveLmk();
+    const mPt = this._uvToScreen(
+      (lm.ml[0] + lm.mr[0]) * 0.5,
+      (lm.ml[1] + lm.mr[1]) * 0.5
+    );
+    const sDir = dir >= 0 ? 1 : -1;
+    this.flyingTeeth.push({
+      x: mPt.x,
+      y: mPt.y,
+      vx: sDir * (150 + Math.random() * 120),
+      vy: -(320 + Math.random() * 100),
+      rot: (Math.random() - 0.5) * 0.8,
+      vrot: sDir * (11 + Math.random() * 6),
+      size: 15,
+      bounces: 0,
+      age: 0,
+      life: 2.3,
+    });
+    // 6 ivory enamel chips + 3 tiny crimson droplets bursting from the mouth
+    for (let i = 0; i < 9; i++) {
+      const a = (Math.random() - 0.5) * Math.PI * 1.1 - Math.PI * 0.25 + (sDir > 0 ? 0 : Math.PI * 0.5);
+      const spd = 95 + Math.random() * 190;
+      const isEnamel = i < 6;
+      this.particles.push({
+        x: mPt.x,
+        y: mPt.y,
+        vx: Math.cos(a) * spd + sDir * 40,
+        vy: Math.sin(a) * spd - 65,
+        size: isEnamel ? 2.4 + Math.random() * 2.2 : 2.2 + Math.random() * 2.0,
+        color: isEnamel ? '#fffdf7' : '#a81822',
+        age: 0,
+        life: isEnamel ? 0.52 + Math.random() * 0.24 : 0.36 + Math.random() * 0.20,
+      });
+    }
+    this.hitstop = Math.max(this.hitstop, 0.072);
+    this.shakeMag = Math.max(this.shakeMag, 18);
+    this.comicPops.push({
+      x: mPt.x + sDir * 24,
+      y: mPt.y - 26,
+      word: 'ÇIT! 🦷',
+      rot: sDir * 0.16,
+      age: 0,
+      life: 0.62,
+    });
+    this._say(pickRandom(QUOTES.tooth), true);
   }
 
   launchWater() {
@@ -1120,7 +1261,16 @@ export class AhmetGame {
     // Full soot charred face + boost all injuries!
     this.sootLevel = 1.0;
     for (const k of Object.keys(this.injury)) {
-      this.injury[k] = clamp(this.injury[k] + 0.28, 0, 1);
+      this.injury[k] = clamp(this.injury[k] + 0.32, 0, 1);
+    }
+    this.mouthHits += 0.8;
+    let missileTooth = false;
+    if (
+      (this.teethLost === 0 && this.mouthHits >= 2.5) ||
+      (this.teethLost === 1 && this.mouthHits >= 5.5)
+    ) {
+      this._knockOutTooth(Math.random() > 0.5 ? 1 : -1);
+      missileTooth = true;
     }
 
     // Launch recoil
@@ -1182,7 +1332,9 @@ export class AhmetGame {
       life: 0.72,
     });
 
-    this._say(pickRandom(QUOTES.missile), true);
+    if (!missileTooth) {
+      this._say(pickRandom(QUOTES.missile), true);
+    }
     this._applyDamage(pr.damage);
   }
 
@@ -1194,7 +1346,7 @@ export class AhmetGame {
 
     const uv = this._screenToUV(pr.tx, pr.ty);
     if (pr.type === 'plush') {
-      this._playAnim('happy', true);
+      this._playAnim('relief', true);
       this._applyDamage(pr.damage);
       this._say(pickRandom(QUOTES.plush), true);
       for (let i = 0; i < 14; i++) {
@@ -1227,10 +1379,21 @@ export class AhmetGame {
       0.11
     );
 
+    let projTooth = false;
     if (pr.type === 'slipper') {
       this._playAnim('hookLeft', true);
-      this.injury.rightCheek = clamp(this.injury.rightCheek + 0.36, 0, 1);
-      this.injury.rightEye = clamp(this.injury.rightEye + 0.22, 0, 1);
+      this.injury.rightCheek = clamp(this.injury.rightCheek + 0.40, 0, 1);
+      this.injury.rightEye = clamp(this.injury.rightEye + 0.28, 0, 1);
+      if (this._detectHitZone(uv) === 'mouth' || uv.v > 0.46) {
+        this.mouthHits += 0.8;
+        if (
+          (this.teethLost === 0 && this.mouthHits >= 2.5) ||
+          (this.teethLost === 1 && this.mouthHits >= 5.5)
+        ) {
+          this._knockOutTooth(-1);
+          projTooth = true;
+        }
+      }
       this.heavyHitTimer = 0.15;
       this.overlay.classList.add('is-heavy-hit');
       this.comicPops.push({
@@ -1284,7 +1447,9 @@ export class AhmetGame {
       }
     }
 
-    this._say(pickRandom(QUOTES[pr.type]), true);
+    if (!projTooth) {
+      this._say(pickRandom(QUOTES[pr.type]), true);
+    }
     this._applyDamage(pr.damage);
   }
 
@@ -1298,6 +1463,9 @@ export class AhmetGame {
     this.waterDrops = [];
     this.wetLevel = 0;
     this.sootLevel = 0;
+    this.toothBroken = false;
+    this.teethLost = 0;
+    this.mouthHits = 0;
 
     const hadNose = this.injury.nose > 0.25;
     const hadCheek = this.injury.leftCheek > 0.25 || this.injury.rightCheek > 0.25;
@@ -1325,7 +1493,7 @@ export class AhmetGame {
       life: 4.5,
     });
 
-    this._playAnim('happy', true);
+    this._playAnim('relief', true);
     this.recoilVy -= 60;
     this._say(pickRandom(QUOTES.heal), true);
     this._playVoiceSlot('heal');
@@ -1387,12 +1555,11 @@ export class AhmetGame {
     const inj = this.injury;
     const globalTier =
       tier === 1
-        ? clamp((88 - this.hp) / 40, 0, 1)
-        : clamp((52 - this.hp) / 38, 0, 1);
+        ? clamp((96 - this.hp) / 30, 0, 1)
+        : clamp((72 - this.hp) / 40, 0, 1);
 
-    const thresh = tier === 1 ? 0.05 : 0.30;
     const zoneW = (val) => {
-      const zw = tier === 1 ? clamp(val * 1.4, 0, 1) : clamp((val - thresh) / 0.45, 0, 1);
+      const zw = tier === 1 ? clamp(val * 1.9, 0, 1) : clamp((val - 0.16) / 0.36, 0, 1);
       return Math.max(zw, globalTier);
     };
 
@@ -1433,12 +1600,12 @@ export class AhmetGame {
     mCtx.clearRect(0, 0, pw, ph);
     mCtx.globalCompositeOperation = 'source-over';
 
-    this._stampMaskEllipse(mCtx, px(lm.le), py(lm.le) + eyeDist * 0.08, eyeDist * 0.46, eyeDist * 0.42, wLE);
-    this._stampMaskEllipse(mCtx, px(lm.re), py(lm.re) + eyeDist * 0.08, eyeDist * 0.46, eyeDist * 0.42, wRE);
-    this._stampMaskEllipse(mCtx, px(lm.le) - eyeDist * 0.24, py(lm.nose) + eyeDist * 0.14, eyeDist * 0.48, eyeDist * 0.40, wLC);
-    this._stampMaskEllipse(mCtx, px(lm.re) + eyeDist * 0.24, py(lm.nose) + eyeDist * 0.14, eyeDist * 0.48, eyeDist * 0.40, wRC);
-    this._stampMaskEllipse(mCtx, px(lm.nose), py(lm.nose) + eyeDist * 0.04, eyeDist * 0.30, eyeDist * 0.36, wN);
-    this._stampMaskEllipse(mCtx, mx, my + eyeDist * 0.06, eyeDist * 0.44, eyeDist * 0.32, wM);
+    this._stampMaskEllipse(mCtx, px(lm.le) - eyeDist * 0.14, py(lm.le) + eyeDist * 0.12, eyeDist * 0.72, eyeDist * 0.76, wLE);
+    this._stampMaskEllipse(mCtx, px(lm.re) + eyeDist * 0.08, py(lm.re) + eyeDist * 0.08, eyeDist * 0.62, eyeDist * 0.56, wRE);
+    this._stampMaskEllipse(mCtx, px(lm.le) - eyeDist * 0.24, py(lm.nose) + eyeDist * 0.12, eyeDist * 0.64, eyeDist * 0.58, wLC);
+    this._stampMaskEllipse(mCtx, px(lm.re) + eyeDist * 0.24, py(lm.nose) + eyeDist * 0.12, eyeDist * 0.62, eyeDist * 0.54, wRC);
+    this._stampMaskEllipse(mCtx, px(lm.nose), py(lm.nose) + eyeDist * 0.10, eyeDist * 0.42, eyeDist * 0.50, wN);
+    this._stampMaskEllipse(mCtx, mx, my + eyeDist * 0.04, eyeDist * 0.56, eyeDist * 0.46, wM);
 
     lCtx.drawImage(this.maskCanvas, 0, 0);
     lCtx.globalCompositeOperation = 'source-over';
@@ -1547,6 +1714,25 @@ export class AhmetGame {
         this._drawBandAid(pCtx, lm.le[0] * pw - eyeDist * 0.22, lm.nose[1] * ph + eyeDist * 0.14, ba.rot, eyeDist * 0.50 * ba.scale, eyeDist * 0.18 * ba.scale);
       } else {
         this._drawBandAid(pCtx, lm.re[0] * pw + eyeDist * 0.22, lm.nose[1] * ph + eyeDist * 0.14, -ba.rot, eyeDist * 0.50 * ba.scale, eyeDist * 0.18 * ba.scale);
+      }
+    }
+
+    // 6.5) Knocked-out upper-front tooth gap on open-mouth teeth frames only
+    if (this.toothBroken && this.fadeT > 0.35) {
+      const curLm = this.landmarks[this.currFrame];
+      if (curLm && Array.isArray(curLm.tooth) && curLm.tooth.length >= 3) {
+        const tx = curLm.tooth[0] * pw;
+        const ty = curLm.tooth[1] * ph;
+        const tr = curLm.tooth[2];
+        const gw = Math.max(2.5, tr * pw * 1.15);
+        const gh = Math.max(3.2, tr * ph * 1.38);
+        pCtx.save();
+        pCtx.globalCompositeOperation = 'source-atop';
+        pCtx.fillStyle = 'rgba(22, 8, 10, 0.90)';
+        pCtx.beginPath();
+        pCtx.roundRect(tx - gw * 0.5, ty - gh * 0.5, gw, gh, 1.8);
+        pCtx.fill();
+        pCtx.restore();
       }
     }
 
@@ -1710,8 +1896,8 @@ export class AhmetGame {
     if (this.ko) {
       this.dizzyTimer -= dt;
       if (this.dizzyTimer <= 0) {
-        this.dizzyIdx = (this.dizzyIdx + 1) % DIZZY_LOOP.length;
-        const st = DIZZY_LOOP[this.dizzyIdx];
+        this.dizzyIdx = (this.dizzyIdx + 1) % KO_LOOP.length;
+        const st = KO_LOOP[this.dizzyIdx];
         this.dizzyTimer = st.hold / 1000;
         this._transitionTo(st.frame, st.fade);
       }
@@ -1758,9 +1944,10 @@ export class AhmetGame {
 
     this.wetLevel = Math.max(0, this.wetLevel - dt * 0.08);
 
-    // Whole-body recoil springs + subtle breathing
-    const breathAmp = this.hp < 40 ? 0.012 : 0.004;
-    const breath = Math.sin(this.time * (this.hp < 40 ? 4.3 : 1.9)) * breathAmp;
+    // Whole-body recoil springs + subtle breathing (calm unconscious breathing when KO)
+    const breath = this.ko
+      ? Math.sin(this.time * 1.45) * 0.008
+      : Math.sin(this.time * (this.hp < 40 ? 4.3 : 1.9)) * (this.hp < 40 ? 0.012 : 0.004);
     this.recoilVx += (-98 * this.recoilX - 11.5 * this.recoilVx) * dt;
     this.recoilVy += (-98 * this.recoilY - 11.5 * this.recoilVy) * dt;
     this.recoilX += this.recoilVx * dt;
@@ -1772,21 +1959,25 @@ export class AhmetGame {
     this.camZoom = lerp(this.camZoom, 1, 1 - Math.exp(-10 * dt));
     this.shakeMag *= Math.pow(0.02, dt);
 
-    // Soft-mesh vertex springs + cheek-pinch pull
+    // Soft-mesh vertex springs + elastic rubber-skin cheek-pinch pull
     const pPull = this.pinch
       ? {
-          dx: clamp((this.pinch.curX - this.pinch.startX) / this.drawW, -0.18, 0.18),
-          dy: clamp((this.pinch.curY - this.pinch.startY) / this.drawH, -0.16, 0.16),
+          dx: clamp((this.pinch.curX - this.pinch.startX) / this.drawW, -0.26, 0.26),
+          dy: clamp((this.pinch.curY - this.pinch.startY) / this.drawH, -0.22, 0.22),
         }
       : null;
+
+    if (pPull) {
+      this.recoilRot = lerp(this.recoilRot, pPull.dx * 0.42, 1 - Math.exp(-10 * dt));
+    }
 
     for (const vt of this.verts) {
       let tx = 0;
       let ty = 0;
       if (this.pinch && pPull) {
         const d = Math.hypot(vt.u - this.pinch.u, vt.v - this.pinch.v);
-        if (d < 0.28) {
-          const w = Math.pow(1 - d / 0.28, 1.5);
+        if (d < 0.36) {
+          const w = Math.pow(1 - d / 0.36, 1.35);
           tx = pPull.dx * w;
           ty = pPull.dy * w;
         }
@@ -1884,19 +2075,22 @@ export class AhmetGame {
       ctx.restore();
     }
 
-    // Orbiting 3D stars above head when KO
+    // Subtle slow rising unconscious Z / z wisps above slumped forehead when KO
     if (this.ko && this.spritesReady) {
-      const headPt = this._uvToScreen(0.5, 0.14);
-      for (let i = 0; i < 5; i++) {
-        const a = this.time * 2.8 + (i / 5) * Math.PI * 2;
-        const ox = Math.cos(a) * this.drawW * 0.32;
-        const oy = Math.sin(a) * 14;
-        const sc = 0.75 + (Math.sin(a) + 1) * 0.22;
+      const headPt = this._uvToScreen(0.56, 0.20);
+      for (let i = 0; i < 3; i++) {
+        const phase = (this.time * 0.42 + i / 3) % 1;
+        const zx = headPt.x + i * 10 + Math.sin(phase * Math.PI * 2 + i) * 9;
+        const zy = headPt.y - phase * 62;
+        const zAlpha = Math.sin(phase * Math.PI) * 0.68;
+        const zSize = Math.round(13 + phase * 11);
         ctx.save();
-        ctx.font = `${Math.round(22 * sc)}px sans-serif`;
+        ctx.globalAlpha = zAlpha;
+        ctx.font = `600 italic ${zSize}px "Cormorant Garamond", serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('⭐', headPt.x + ox, headPt.y + oy);
+        ctx.fillStyle = '#f6e7dc';
+        ctx.fillText(i === 1 ? 'z' : 'Z', zx, zy);
         ctx.restore();
       }
     }
@@ -2052,6 +2246,61 @@ export class AhmetGame {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(pr.emoji, 0, 0);
+      ctx.restore();
+    }
+
+    // Flying knocked-out spinning ivory teeth with realistic bounce
+    for (let i = this.flyingTeeth.length - 1; i >= 0; i--) {
+      const ft = this.flyingTeeth[i];
+      ft.age += dt;
+      if (ft.age >= ft.life) {
+        this.flyingTeeth.splice(i, 1);
+        continue;
+      }
+      ft.vy += 920 * dt;
+      ft.x += ft.vx * dt;
+      ft.y += ft.vy * dt;
+      ft.rot += ft.vrot * dt;
+      const floorY = this.height - 84;
+      if (ft.y >= floorY && ft.vy > 0 && ft.bounces < 1) {
+        ft.y = floorY;
+        ft.vy = -ft.vy * 0.42;
+        ft.vx *= 0.72;
+        ft.vrot *= 0.55;
+        ft.bounces += 1;
+      } else if (ft.y >= floorY && ft.bounces >= 1) {
+        ft.y = floorY;
+        ft.vy = 0;
+        ft.vx *= Math.pow(0.08, dt);
+        ft.vrot *= Math.pow(0.05, dt);
+      }
+      const alpha = ft.age > ft.life - 0.5 ? (ft.life - ft.age) / 0.5 : 1;
+      const s = ft.size;
+      ctx.save();
+      ctx.translate(ft.x, ft.y);
+      ctx.rotate(ft.rot);
+      ctx.globalAlpha = clamp(alpha, 0, 1);
+      // Glossy ivory crown with slightly jagged broken root edge
+      ctx.fillStyle = '#faf6ee';
+      ctx.strokeStyle = 'rgba(130, 108, 92, 0.55)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.42, -s * 0.34);
+      ctx.lineTo(-s * 0.14, -s * 0.52);
+      ctx.lineTo(s * 0.08, -s * 0.36);
+      ctx.lineTo(s * 0.32, -s * 0.50);
+      ctx.lineTo(s * 0.44, -s * 0.24);
+      ctx.quadraticCurveTo(s * 0.48, s * 0.44, s * 0.18, s * 0.52);
+      ctx.lineTo(-s * 0.18, s * 0.52);
+      ctx.quadraticCurveTo(-s * 0.48, s * 0.44, -s * 0.42, -s * 0.34);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Subtle specular shine on enamel
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.beginPath();
+      ctx.ellipse(-s * 0.14, s * 0.12, s * 0.12, s * 0.24, -0.2, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
 
