@@ -301,6 +301,18 @@
   border-color: rgba(168, 228, 194, 0.36);
 }
 
+.game-tool-mini {
+  min-height: 44px;
+  padding: 4px;
+  border-radius: 14px;
+  background: rgba(34, 20, 36, 0.58);
+  border-color: rgba(255, 224, 206, 0.2);
+}
+
+.game-tool-mini .tool-emoji {
+  font-size: 1.05rem;
+}
+
 .tool-emoji {
   font-size: 1.32rem;
   line-height: 1.1;
@@ -415,6 +427,10 @@
     width: 52px;
     min-height: 54px;
     border-radius: 15px;
+  }
+
+  .game-tool-mini {
+    min-height: 40px;
   }
 
   .tool-emoji {

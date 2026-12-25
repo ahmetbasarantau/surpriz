@@ -12,6 +12,7 @@ export const VOICE_CLIPS = {
   heal: [],
   ko: [],
   missile: [],
+  hii: [],
 };
 
 const CORE_FRAMES = [
@@ -19,10 +20,11 @@ const CORE_FRAMES = [
   'slap-left-1', 'slap-left-2', 'slap-left-3', 'slap-left-4',
   'slap-right-1', 'slap-right-2', 'slap-right-3', 'slap-right-4',
   'relief-1', 'relief-2', 'pinch-left', 'pinch-right', 'ko-1', 'ko-2',
+  'look-left', 'look-right',
 ];
 
 const EXTRA_FRAMES = [
-  'look-left', 'look-right', 'smirk', 'nervous',
+  'smirk', 'nervous',
   'hook-left-1', 'hook-left-2', 'hook-left-3', 'hook-left-4',
   'hook-right-1', 'hook-right-2', 'hook-right-3', 'hook-right-4',
   'jab-nose-1', 'jab-nose-2', 'jab-nose-3', 'jab-nose-4',
@@ -137,6 +139,14 @@ const ANIMS = {
   lookRight: [
     { frame: 'look-right', hold: 820, fade: 220 },
     { frame: 'idle', hold: 0, fade: 240 },
+  ],
+  hiiLeft: [
+    { frame: 'look-left', hold: 480, fade: 145 },
+    { frame: 'idle', hold: 0, fade: 175 },
+  ],
+  hiiRight: [
+    { frame: 'look-right', hold: 480, fade: 145 },
+    { frame: 'idle', hold: 0, fade: 175 },
   ],
   smirk: [
     { frame: 'smirk', hold: 920, fade: 210 },
@@ -344,6 +354,8 @@ export class AhmetGame {
     this.waterBtn = overlayEl.querySelector('#game-water-btn');
     this.throwBtn = overlayEl.querySelector('#game-throw-btn');
     this.healBtn = overlayEl.querySelector('#game-heal-btn');
+    this.hiiBtn = overlayEl.querySelector('#game-hii-btn');
+    this.hiiToggle = Math.random() > 0.5;
 
     // Offscreen compositors for temporal cross-fade & per-zone photographic AI layer masking
     this.portraitCanvas = document.createElement('canvas');
@@ -693,6 +705,7 @@ export class AhmetGame {
     });
 
     this.waterBtn.addEventListener('click', () => this.launchWater());
+    if (this.hiiBtn) this.hiiBtn.addEventListener('click', () => this.triggerHii());
     this.throwBtn.addEventListener('click', () => this.throwItem(this.selectedItem));
     this.healBtn.addEventListener('click', () => this.heal());
     this.reviveBtn.addEventListener('click', () => this.heal(true));
@@ -1372,6 +1385,18 @@ export class AhmetGame {
     } else {
       this._say(pickRandom(QUOTES.toothFixed), true);
     }
+  }
+
+  triggerHii() {
+    if (!this.running || !this.spritesReady || this.ko) return;
+    this.idleTauntTimer = 6.5 + Math.random() * 3.5;
+    this.hiiToggle = !this.hiiToggle;
+    const goRight = this.hiiToggle;
+    this._playAnim(goRight ? 'hiiRight' : 'hiiLeft', true);
+    this.recoilVx += goRight ? 28 : -28;
+    this.recoilVrot += goRight ? 0.42 : -0.42;
+    this._say('Hıı?', true);
+    this._playVoiceSlot('hii');
   }
 
   launchWater() {
