@@ -252,6 +252,12 @@ const QUOTES = {
     'ÖN DİŞİM DÜŞTÜ YA!!',
     'AĞZIMDA DİŞ KALMADI!! 😭',
   ],
+  toothFixed: [
+    'Oh be dişim yerine oturdu! ✨',
+    'Japon yapıştırıcısı mı sürdün?! 🦷✨',
+    'Yapıştırdın resmen, sağ ol 😂',
+    'Gülüşüm geri geldi sonunda 😁',
+  ],
   pinchShake: [
     'Ayy yanağım koptu ya! 😂',
     'Bırak kızardım resmen!',
@@ -439,6 +445,7 @@ export class AhmetGame {
     this.projectiles = [];
     this.waterStreams = [];
     this.flyingTeeth = [];
+    this.dragTooth = null;
 
     this.speechTimer = 0;
     this.lastSpeechAt = 0;
@@ -491,7 +498,7 @@ export class AhmetGame {
       const phase1DmgKeys = ['idle', 'slap-left-2', 'slap-right-2', 'ko-1', 'ko-2'];
       const phase1DmgSet = new Set(phase1DmgKeys);
 
-      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=15')
+      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=16')
         .then((r) => (r.ok ? r.json() : {}))
         .then((d) => {
           this.landmarks = d;
@@ -500,17 +507,17 @@ export class AhmetGame {
           this.landmarks = {};
         });
 
-      const tomPromise = this._loadImg('./assets/ahmet/fx-tomato.webp?v=15', null, '').then((im) => {
+      const tomPromise = this._loadImg('./assets/ahmet/fx-tomato.webp?v=16', null, '').then((im) => {
         this.fxTomato = im;
       });
 
       await Promise.all([
         lmkPromise,
         tomPromise,
-        ...CORE_FRAMES.map((n) => this._loadImg(`./assets/ahmet/${n}.webp?v=15`, this.sprites, n)),
-        ...phase1DmgKeys.map((n) => this._loadImg(`./assets/ahmet/dmg1/${n}.webp?v=15`, this.dmg1, n)),
-        ...phase1DmgKeys.map((n) => this._loadImg(`./assets/ahmet/dmg2/${n}.webp?v=15`, this.dmg2, n)),
-        this._loadImg('./assets/ahmet/soot/idle.webp?v=15', this.soot, 'idle'),
+        ...CORE_FRAMES.map((n) => this._loadImg(`./assets/ahmet/${n}.webp?v=16`, this.sprites, n)),
+        ...phase1DmgKeys.map((n) => this._loadImg(`./assets/ahmet/dmg1/${n}.webp?v=16`, this.dmg1, n)),
+        ...phase1DmgKeys.map((n) => this._loadImg(`./assets/ahmet/dmg2/${n}.webp?v=16`, this.dmg2, n)),
+        this._loadImg('./assets/ahmet/soot/idle.webp?v=16', this.soot, 'idle'),
       ]);
 
       this.spritesReady = true;
@@ -518,15 +525,15 @@ export class AhmetGame {
 
       // Phase 2: stream remaining clean frames + all dmg1, dmg2, soot overlays in background
       Promise.all([
-        ...EXTRA_FRAMES.map((n) => this._loadImg(`./assets/ahmet/${n}.webp?v=15`, this.sprites, n)),
+        ...EXTRA_FRAMES.map((n) => this._loadImg(`./assets/ahmet/${n}.webp?v=16`, this.sprites, n)),
         ...ALL_FRAMES.filter((n) => !phase1DmgSet.has(n)).map((n) =>
-          this._loadImg(`./assets/ahmet/dmg1/${n}.webp?v=15`, this.dmg1, n)
+          this._loadImg(`./assets/ahmet/dmg1/${n}.webp?v=16`, this.dmg1, n)
         ),
         ...ALL_FRAMES.filter((n) => !phase1DmgSet.has(n)).map((n) =>
-          this._loadImg(`./assets/ahmet/dmg2/${n}.webp?v=15`, this.dmg2, n)
+          this._loadImg(`./assets/ahmet/dmg2/${n}.webp?v=16`, this.dmg2, n)
         ),
         ...ALL_FRAMES.filter((n) => n !== 'idle').map((n) =>
-          this._loadImg(`./assets/ahmet/soot/${n}.webp?v=15`, this.soot, n)
+          this._loadImg(`./assets/ahmet/soot/${n}.webp?v=16`, this.soot, n)
         ),
       ]).catch(() => {});
     })();
@@ -590,6 +597,37 @@ export class AhmetGame {
     this.drawW = this.drawH * this.imgAspect;
     this.cx = this.width * 0.5;
     this.cy = this.height * (isMobile ? 0.56 : 0.57);
+
+    // Keep grounded fallen teeth inside visible safe area on resize
+    if (this.flyingTeeth && this.flyingTeeth.length > 0) {
+      const { minX, maxX } = this._getToothBoundsX();
+      const floorY = this._getToothFloorY();
+      for (const ft of this.flyingTeeth) {
+        if (ft.state === 'ground') {
+          ft.x = clamp(ft.x, minX, maxX);
+          ft.y = floorY;
+        }
+      }
+    }
+  }
+
+  _getMouthScreenPos() {
+    const lm = this._getLiveLmk();
+    return this._uvToScreen(
+      (lm.ml[0] + lm.mr[0]) * 0.5,
+      (lm.ml[1] + lm.mr[1]) * 0.5
+    );
+  }
+
+  _getToothFloorY() {
+    return Math.min(this.height - 96, this.cy + this.drawH * 0.48);
+  }
+
+  _getToothBoundsX() {
+    return {
+      minX: Math.min(92, this.width * 0.24),
+      maxX: Math.max(this.width - 92, this.width * 0.76),
+    };
   }
 
   _bindEvents() {
@@ -633,6 +671,31 @@ export class AhmetGame {
       if (!this.running || !this.spritesReady) return;
       const x = e.clientX;
       const y = e.clientY;
+
+      // Check grounded fallen teeth first (generous mobile thumb hit radius)
+      for (let i = this.flyingTeeth.length - 1; i >= 0; i--) {
+        const ft = this.flyingTeeth[i];
+        if (ft.state === 'ground' && Math.hypot(x - ft.x, y - ft.y) <= 46) {
+          this.dragTooth = ft;
+          ft.state = 'drag';
+          ft.pointerId = e.pointerId;
+          ft.dragStartX = x;
+          ft.dragStartY = y;
+          ft.dragMoved = false;
+          ft.x = x;
+          ft.y = y - 10;
+          ft.vx = 0;
+          ft.vy = 0;
+          ft.vrot = 0;
+          if (!this.ko) {
+            this.animQueue = [];
+            this.idleActionTimer = 1.6;
+            this._transitionTo('surprised-2', 110);
+          }
+          return;
+        }
+      }
+
       if (this.activeTool === 'pinch') {
         if (this.ko) return;
         const uv = this._screenToUV(x, y);
@@ -669,6 +732,22 @@ export class AhmetGame {
     };
 
     this._onPointerMove = (e) => {
+      if (this.dragTooth && e.pointerId === this.dragTooth.pointerId) {
+        const ft = this.dragTooth;
+        ft.x = e.clientX;
+        ft.y = e.clientY - 14;
+        ft.rot = lerp(ft.rot, 0, 0.25);
+        if (Math.hypot(e.clientX - ft.dragStartX, e.clientY - ft.dragStartY) > 12) {
+          ft.dragMoved = true;
+        }
+        this.idleActionTimer = Math.max(this.idleActionTimer, 1.4);
+        const mPt = this._getMouthScreenPos();
+        if (ft.dragMoved && Math.hypot(ft.x - mPt.x, ft.y - mPt.y) < 54) {
+          this._reattachTooth(ft);
+        }
+        return;
+      }
+
       if (this.pinch) {
         const stepDist = Math.hypot(e.clientX - this.pinch.lastX, e.clientY - this.pinch.lastY);
         this.pinch.shakeAccum += stepDist;
@@ -750,6 +829,30 @@ export class AhmetGame {
     };
 
     this._onPointerUp = (e) => {
+      if (this.dragTooth && e.pointerId === this.dragTooth.pointerId) {
+        const ft = this.dragTooth;
+        this.dragTooth = null;
+        ft.pointerId = null;
+        const mPt = this._getMouthScreenPos();
+        if (!ft.dragMoved) {
+          // Quick tap on fallen tooth smoothly arcs it back into mouth
+          this._startToothSnap(ft, 0.34);
+        } else if (Math.hypot(ft.x - mPt.x, ft.y - mPt.y) < 84) {
+          this._startToothSnap(ft, 0.16);
+        } else {
+          ft.state = 'fly';
+          ft.bounces = 0;
+          ft.vx = (Math.random() - 0.5) * 90;
+          ft.vy = -70;
+          ft.vrot = (Math.random() - 0.5) * 8;
+          if (!this.ko) {
+            this.animQueue = [];
+            this._transitionTo('idle', 180);
+          }
+        }
+        return;
+      }
+
       if (this.pinch) {
         const pullDx = clamp((this.pinch.curX - this.pinch.startX) / this.drawW, -0.26, 0.26);
         const pullDy = clamp((this.pinch.curY - this.pinch.startY) / this.drawH, -0.22, 0.22);
@@ -1092,23 +1195,27 @@ export class AhmetGame {
   _knockOutTooth(dir = 1) {
     this.teethLost += 1;
     this.toothBroken = true;
-    const lm = this._getLiveLmk();
-    const mPt = this._uvToScreen(
-      (lm.ml[0] + lm.mr[0]) * 0.5,
-      (lm.ml[1] + lm.mr[1]) * 0.5
-    );
+    const mPt = this._getMouthScreenPos();
     const sDir = dir >= 0 ? 1 : -1;
     this.flyingTeeth.push({
       x: mPt.x,
       y: mPt.y,
-      vx: sDir * (150 + Math.random() * 120),
+      vx: sDir * (120 + Math.random() * 85),
       vy: -(320 + Math.random() * 100),
       rot: (Math.random() - 0.5) * 0.8,
       vrot: sDir * (11 + Math.random() * 6),
-      size: 15,
+      size: 19,
       bounces: 0,
       age: 0,
-      life: 2.3,
+      state: 'fly',
+      sx: 0,
+      sy: 0,
+      snapT: 0,
+      snapDur: 0.32,
+      pointerId: null,
+      dragStartX: 0,
+      dragStartY: 0,
+      dragMoved: false,
     });
     // 6 ivory enamel chips + 3 tiny crimson droplets bursting from the mouth
     for (let i = 0; i < 9; i++) {
@@ -1137,6 +1244,68 @@ export class AhmetGame {
       life: 0.62,
     });
     this._say(pickRandom(QUOTES.tooth), true);
+  }
+
+  _startToothSnap(ft, dur = 0.30) {
+    ft.state = 'snap';
+    ft.sx = ft.x;
+    ft.sy = ft.y;
+    ft.snapT = 0;
+    ft.snapDur = dur;
+    ft.pointerId = null;
+    if (this.dragTooth === ft) {
+      this.dragTooth = null;
+    }
+  }
+
+  _reattachTooth(ft) {
+    const idx = this.flyingTeeth.indexOf(ft);
+    if (idx !== -1) {
+      this.flyingTeeth.splice(idx, 1);
+    }
+    if (this.dragTooth === ft) {
+      this.dragTooth = null;
+    }
+    this.teethLost = Math.max(0, this.teethLost - 1);
+    if (this.teethLost === 0) {
+      this.toothBroken = false;
+      this.mouthHits = 0;
+    }
+    const mPt = this._getMouthScreenPos();
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+      const spd = 70 + Math.random() * 140;
+      this.particles.push({
+        x: mPt.x,
+        y: mPt.y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 40,
+        size: 2.6 + Math.random() * 2.8,
+        color: i % 2 === 0 ? '#fffdf5' : '#ffe69c',
+        age: 0,
+        life: 0.42 + Math.random() * 0.22,
+      });
+    }
+    this.comicPops.push({
+      x: mPt.x,
+      y: mPt.y - 24,
+      word: 'TIK! ✨',
+      rot: (Math.random() - 0.5) * 0.18,
+      age: 0,
+      life: 0.58,
+    });
+    this.recoilVy -= 48;
+    this.squashX = 0.96;
+    this.squashY = 1.05;
+
+    if (!this.ko) {
+      this.hp = clamp(this.hp + 6, 0, 100);
+      this._updateHud();
+      this._playAnim('relief', true);
+      this._say(pickRandom(QUOTES.toothFixed), true);
+    } else {
+      this._say('Baygınken dişimi taktın ya 😂', true);
+    }
   }
 
   launchWater() {
@@ -1466,6 +1635,8 @@ export class AhmetGame {
     this.toothBroken = false;
     this.teethLost = 0;
     this.mouthHits = 0;
+    this.flyingTeeth = [];
+    this.dragTooth = null;
 
     const hadNose = this.injury.nose > 0.25;
     const hadCheek = this.injury.leftCheek > 0.25 || this.injury.rightCheek > 0.25;
@@ -2249,41 +2420,113 @@ export class AhmetGame {
       ctx.restore();
     }
 
-    // Flying knocked-out spinning ivory teeth with realistic bounce
+    // Pulsing dashed ivory drop target over mouth while dragging a fallen tooth
+    if (this.dragTooth && this.spritesReady) {
+      const mPt = this._getMouthScreenPos();
+      const pulse = 1 + Math.sin(this.time * 10) * 0.1;
+      ctx.save();
+      ctx.translate(mPt.x, mPt.y);
+      ctx.strokeStyle = 'rgba(255, 248, 224, 0.78)';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([6, 5]);
+      ctx.lineDashOffset = -this.time * 24;
+      ctx.beginPath();
+      ctx.arc(0, 0, 28 * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Persistent fallen teeth: fly -> bounce & stay on ground -> drag/tap to reattach!
+    const toothFloorY = this._getToothFloorY();
+    const { minX: toothMinX, maxX: toothMaxX } = this._getToothBoundsX();
     for (let i = this.flyingTeeth.length - 1; i >= 0; i--) {
       const ft = this.flyingTeeth[i];
       ft.age += dt;
-      if (ft.age >= ft.life) {
-        this.flyingTeeth.splice(i, 1);
-        continue;
+      let drawScale = 1;
+
+      if (ft.state === 'fly') {
+        ft.vy += 920 * dt;
+        ft.x += ft.vx * dt;
+        ft.y += ft.vy * dt;
+        ft.rot += ft.vrot * dt;
+
+        // Horizontal bounce inside visible bounds (avoid left/right tool docks)
+        if (ft.x < toothMinX) {
+          ft.x = toothMinX;
+          ft.vx = Math.abs(ft.vx) * 0.62;
+        } else if (ft.x > toothMaxX) {
+          ft.x = toothMaxX;
+          ft.vx = -Math.abs(ft.vx) * 0.62;
+        }
+
+        if (ft.y >= toothFloorY && ft.vy > 0) {
+          ft.y = toothFloorY;
+          if (ft.bounces < 1) {
+            ft.vy = -ft.vy * 0.42;
+            ft.vx *= 0.72;
+            ft.vrot *= 0.55;
+            ft.bounces += 1;
+          } else {
+            ft.vy = 0;
+            ft.vx = 0;
+            ft.vrot = 0;
+            ft.state = 'ground';
+          }
+        }
+      } else if (ft.state === 'ground') {
+        ft.x = clamp(ft.x, toothMinX, toothMaxX);
+        ft.y = toothFloorY;
+      } else if (ft.state === 'drag') {
+        drawScale = 1.18;
+      } else if (ft.state === 'snap') {
+        ft.snapT = Math.min(1, ft.snapT + dt / ft.snapDur);
+        const t = easeOutCubic(ft.snapT);
+        const mPt = this._getMouthScreenPos();
+        ft.x = lerp(ft.sx, mPt.x, t);
+        ft.y = lerp(ft.sy, mPt.y, t) - Math.sin(ft.snapT * Math.PI) * 58;
+        ft.rot = lerp(ft.rot, 0, Math.min(1, dt * 14));
+        drawScale = lerp(1.12, 0.55, t);
+        if (ft.snapT >= 1) {
+          this._reattachTooth(ft);
+          continue;
+        }
       }
-      ft.vy += 920 * dt;
-      ft.x += ft.vx * dt;
-      ft.y += ft.vy * dt;
-      ft.rot += ft.vrot * dt;
-      const floorY = this.height - 84;
-      if (ft.y >= floorY && ft.vy > 0 && ft.bounces < 1) {
-        ft.y = floorY;
-        ft.vy = -ft.vy * 0.42;
-        ft.vx *= 0.72;
-        ft.vrot *= 0.55;
-        ft.bounces += 1;
-      } else if (ft.y >= floorY && ft.bounces >= 1) {
-        ft.y = floorY;
-        ft.vy = 0;
-        ft.vx *= Math.pow(0.08, dt);
-        ft.vrot *= Math.pow(0.05, dt);
+
+      const s = ft.size * drawScale;
+      if (ft.state === 'ground') {
+        // Soft floor shadow
+        ctx.save();
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+        ctx.beginPath();
+        ctx.ellipse(ft.x, ft.y + s * 0.56, s * 0.62, s * 0.18, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Subtle pulsing warm-ivory ring so user knows the fallen tooth is interactive
+        const ringPulse = 0.5 + 0.5 * Math.sin(this.time * 4.5 + i);
+        ctx.strokeStyle = `rgba(255, 245, 214, ${0.28 + ringPulse * 0.42})`;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(ft.x, ft.y, s * (0.95 + ringPulse * 0.25), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (ft.state === 'drag') {
+        ctx.save();
+        const g = ctx.createRadialGradient(ft.x, ft.y, 2, ft.x, ft.y, s * 1.45);
+        g.addColorStop(0, 'rgba(255, 244, 210, 0.48)');
+        g.addColorStop(1, 'rgba(255, 244, 210, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(ft.x, ft.y, s * 1.45, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       }
-      const alpha = ft.age > ft.life - 0.5 ? (ft.life - ft.age) / 0.5 : 1;
-      const s = ft.size;
+
       ctx.save();
       ctx.translate(ft.x, ft.y);
       ctx.rotate(ft.rot);
-      ctx.globalAlpha = clamp(alpha, 0, 1);
       // Glossy ivory crown with slightly jagged broken root edge
       ctx.fillStyle = '#faf6ee';
       ctx.strokeStyle = 'rgba(130, 108, 92, 0.55)';
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 1.25;
       ctx.beginPath();
       ctx.moveTo(-s * 0.42, -s * 0.34);
       ctx.lineTo(-s * 0.14, -s * 0.52);
@@ -2297,7 +2540,7 @@ export class AhmetGame {
       ctx.fill();
       ctx.stroke();
       // Subtle specular shine on enamel
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
       ctx.beginPath();
       ctx.ellipse(-s * 0.14, s * 0.12, s * 0.12, s * 0.24, -0.2, 0, Math.PI * 2);
       ctx.fill();
