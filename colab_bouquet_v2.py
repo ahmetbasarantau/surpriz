@@ -131,29 +131,33 @@ def make_petal_guide(shape_idx, color_name, size=768):
     # Slight natural S-curve centerline bend
     px = px - skew_x * (0.25 - py * 0.45) ** 2 - skew_x * 0.35 * (py ** 2)
 
-    # Parametric obovate teardrop/fan shape: narrow claw at py=+0.88, broad ruffled lobe at py=-0.80
-    # Map s=0 at bottom claw -> s=1 at top ruffled rim
-    s = np.clip((0.88 - py) / 1.72, -0.2, 1.3)
-    s_safe = np.clip(s, 0.0, 1.0)
+    # Smooth plump heart-shaped peony petal (no lollipop base, no sharp shell corner!)
+    pivot_y = 0.90
+    dx_f = px
+    dy_f = pivot_y - py
+    r_f = np.sqrt(dx_f ** 2 + dy_f ** 2)
+    ang = np.arctan2(dx_f, np.maximum(dy_f, -0.5))
 
-    # Half-width envelope of a real peony petal (narrow base expanding to wide rounded fan)
-    half_w = (0.14 + 0.92 * np.sin(np.pi * (s_safe ** 0.72))) * (0.55 + 0.45 * np.sqrt(s_safe + 1e-4))
-    half_w *= (1.0 - 0.10 * np.clip((s_safe - 0.82) / 0.18, 0.0, 1.0) ** 2)
+    max_ang = 0.78 + 0.07 * math.sin(shape_idx * 1.7)
+    u_lat = np.clip(ang / max_ang, -1.6, 1.6)
+    s_safe = np.clip(r_f / 1.68, 0.0, 1.0)
 
-    # Top heart-notch & soft ruffled wave along outer rim
-    u_lat = np.clip(px / np.maximum(half_w, 0.08), -1.4, 1.4)
-    top_notch = notch_depth * np.exp(-((u_lat / 0.24) ** 2))
-    ruffle = ruffle_amp * np.sin(u_lat * math.pi * ruffle_freq + rng.uniform(-0.8, 0.8))
-    ruffle += ruffle_amp * 0.45 * np.cos(u_lat * math.pi * (ruffle_freq * 1.7) + 0.6)
+    # Outer soft ruffled rim radius (gentle rounded heart-cup)
+    top_notch = notch_depth * 1.05 * np.exp(-((u_lat / 0.25) ** 2))
+    ruffle = ruffle_amp * 0.72 * np.sin(u_lat * math.pi * ruffle_freq + rng.uniform(-0.7, 0.7))
+    ruffle += ruffle_amp * 0.30 * np.cos(u_lat * math.pi * (ruffle_freq * 1.6) + 0.5)
+    # Soft rounded shoulders (elliptical envelope)
+    r_outer = (1.64 - top_notch + ruffle) * np.clip(1.0 - 0.38 * (u_lat ** 2), 0.25, 1.0)
 
-    top_bound = -0.82 + top_notch + ruffle * (0.65 + 0.35 * np.abs(u_lat))
-    bot_bound = 0.86
-
-    # Signed edge distance for smooth silhouette
-    d_lat = (np.abs(px) - half_w * (1.0 + 0.045 * np.sin(s_safe * math.pi * 3.0)))
-    d_top = top_bound - py
-    d_bot = py - bot_bound
-    sdf = np.maximum(d_lat, np.maximum(d_top, d_bot))
+    # Smooth rounded plump teardrop/cup silhouette (zero seam circle!)
+    v_norm = np.clip((py + 0.80) / 1.60, 0.0, 1.0)  # 0 at top -> 1 at bottom claw
+    env_w = 1.02 * np.sin(np.pi * (1.0 - v_norm) ** 0.62) ** 0.78
+    env_w = np.maximum(env_w, 0.0)
+    d_body = (np.abs(px) / np.maximum(env_w, 0.015) - 1.0) * 0.38
+    d_top = r_f - r_outer
+    d_bot = py - 0.78
+    # Smooth union of top ruffled rim & plump rounded body
+    sdf = np.maximum(np.maximum(d_body, d_top), d_bot)
 
     # Crisp antialiased mask with gentle feather
     alpha = np.clip(0.5 - sdf * 48.0, 0.0, 1.0)
