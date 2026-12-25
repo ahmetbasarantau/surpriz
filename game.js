@@ -1,4 +1,4 @@
-// "Ahmet'i Döv" V3 — 48-Frame Natural LivePortrait + Organic Textured Injury & Blood Engine
+// "Ahmet'i Döv" V4 — Pure AI-Inpainted Injury Layers (dmg1/dmg2/soot), Real Tomato Splat & Füze!
 // Lazy-loaded when clicking the discreet monochrome outline icon next to ♪.
 // Voice recording slots are intentionally left empty so the user can drop in
 // their own short clips later (no synthetic game SFX per request).
@@ -10,6 +10,7 @@ export const VOICE_CLIPS = {
   pinch: [],
   heal: [],
   ko: [],
+  missile: [],
 };
 
 const CORE_FRAMES = [
@@ -31,6 +32,8 @@ const EXTRA_FRAMES = [
   'happy-1', 'happy-2', 'happy-3',
 ];
 
+const ALL_FRAMES = [...CORE_FRAMES, ...EXTRA_FRAMES];
+
 const DEFAULT_LMK = {
   le: [0.429, 0.411],
   re: [0.568, 0.404],
@@ -39,9 +42,7 @@ const DEFAULT_LMK = {
   mr: [0.575, 0.549],
 };
 
-// Direct directional mapping verified from V3 landmarks.json:
-// slap-left/hook-left turn nose to viewer's LEFT (x ~ 0.399-0.419).
-// slap-right/hook-right turn nose to viewer's RIGHT (x ~ 0.572-0.589).
+// Direct directional mapping verified from V3 landmarks.json
 const ANIMS = {
   slapLeft: [
     { frame: 'slap-left-1', hold: 40, fade: 30 },
@@ -105,7 +106,7 @@ const ANIMS = {
   ],
   surprised: [
     { frame: 'surprised-1', hold: 95, fade: 55 },
-    { frame: 'surprised-2', hold: 290, fade: 90 },
+    { frame: 'surprised-2', hold: 320, fade: 90 },
     { frame: 'idle', hold: 0, fade: 165 },
   ],
   happy: [
@@ -196,7 +197,7 @@ const QUOTES = {
   ],
   water: [
     'SU BUZ GİBİ YA!!',
-    'Kanlar yıkandı bari 💦',
+    'İslerim yıkandı bari 💦',
     'Saçım bozuldu ya!',
   ],
   slipper: [
@@ -218,6 +219,12 @@ const QUOTES = {
     'Aww bu çok tatlıydı 🥺',
     'Peluşla dövülünce geçiyo!',
     'Geri atmam, benim oldu ❤️',
+  ],
+  missile: [
+    'FÜZE YASAKTI YA!! 🚀😵',
+    'KÜL OLDUM RESMEN 💀',
+    "NATO'YA ŞİKAYET EDİCEM!",
+    'SU AT SU YANIYORUM!! 🔥',
   ],
   pinch: [
     'Yanağımı bırak gıdıklanıyorum 😂',
@@ -242,6 +249,7 @@ const ITEM_META = {
   pillow: { emoji: '🛏️', damage: 5, size: 60, spin: 5 },
   tomato: { emoji: '🍅', damage: 9, size: 46, spin: 10 },
   plush: { emoji: '🧸', damage: -8, size: 52, spin: 4 },
+  missile: { emoji: '🚀', damage: 24, size: 54, spin: 0 },
 };
 
 const GRID_X = 8;
@@ -300,21 +308,25 @@ export class AhmetGame {
     this.throwBtn = overlayEl.querySelector('#game-throw-btn');
     this.healBtn = overlayEl.querySelector('#game-heal-btn');
 
-    // Offscreen compositor canvas for temporal cross-fade + source-atop injuries
+    // Offscreen compositors for temporal cross-fade & per-zone photographic AI layer masking
     this.portraitCanvas = document.createElement('canvas');
     this.portraitCanvas.width = 512;
     this.portraitCanvas.height = 510;
     this.pCtx = this.portraitCanvas.getContext('2d');
 
-    // Reusable 128x128 organic mottled capillary/bruise grain canvas
-    this.bruiseTexCanvas = this._buildBruiseTexture();
-    this.bruiseStampCanvas = document.createElement('canvas');
-    this.bruiseStampCanvas.width = 128;
-    this.bruiseStampCanvas.height = 128;
-    this.bCtx = this.bruiseStampCanvas.getContext('2d');
+    this.layerCanvas = document.createElement('canvas');
+    this.layerCanvas.width = 512;
+    this.layerCanvas.height = 510;
+    this.lCtx = this.layerCanvas.getContext('2d');
 
+    // Sprite layers: clean + AI-inpainted dmg1, dmg2, soot + photorealistic fx-tomato
     this.sprites = {};
+    this.dmg1 = {};
+    this.dmg2 = {};
+    this.soot = {};
+    this.fxTomato = null;
     this.landmarks = {};
+
     this.spritesReady = false;
     this.loadingPromise = null;
     this.imgAspect = 1.003;
@@ -332,9 +344,10 @@ export class AhmetGame {
     this.activeTool = 'slap';
     this.selectedItem = 'slipper';
     this.wetLevel = 0;
+    this.sootLevel = 0; // 0..1 explosion soot layer after missile hit
     this.bandaids = [];
 
-    // Anatomical persistent injury state (0..1 per zone)
+    // Anatomical per-zone damage state (drives real AI dmg1/dmg2 layer masks!)
     this.injury = {
       leftEye: 0,
       rightEye: 0,
@@ -342,14 +355,6 @@ export class AhmetGame {
       rightCheek: 0,
       nose: 0,
       mouth: 0,
-      forehead: 0,
-      noseBlood: 0,
-      mouthBlood: 0,
-      leftBrowBlood: 0,
-      rightBrowBlood: 0,
-      foreheadBlood: 0,
-      leftCheekScrape: 0,
-      rightCheekScrape: 0,
     };
 
     // Frame sequencer + temporal cross-fade state
@@ -364,6 +369,8 @@ export class AhmetGame {
     this.dizzyTimer = 0;
     this.idleActionTimer = 2.2;
     this.heavyHitTimer = 0;
+    this.blastTimer = 0;
+    this.blastFlash = 0;
 
     // Physics / springs
     this.recoilX = 0;
@@ -393,20 +400,18 @@ export class AhmetGame {
       }
     }
 
-    // Gesture state
     this.gesture = null;
     this.pinch = null;
 
-    // Dynamic FX collections
-    this.blushMarks = [];
-    this.tomatoMarks = [];
+    // FX collections
+    this.tomatoMarks = []; // [{ u, v, scale, rot, drip }]
     this.waterDrops = [];
-    this.bloodDrops = [];
-    this.pinkStreaks = []; // diluted pink water-blood streaks after splash
     this.kissMarks = [];
     this.particles = [];
-    this.bloodParticles = [];
     this.impactArcs = [];
+    this.blastRings = [];
+    this.smokePuffs = [];
+    this.headSmokeTimer = 0;
     this.feathers = [];
     this.hearts = [];
     this.comicPops = [];
@@ -417,50 +422,6 @@ export class AhmetGame {
     this.lastSpeechAt = 0;
 
     this._bindEvents();
-  }
-
-  // Build organic mottled capillary/bruise grain texture once at startup
-  _buildBruiseTexture() {
-    const size = 128;
-    const c = document.createElement('canvas');
-    c.width = size;
-    c.height = size;
-    const g = c.getContext('2d');
-    g.clearRect(0, 0, size, size);
-
-    // Pseudo-random seeded blobs for organic mottled hematomas
-    let seed = 1337;
-    const rand = () => {
-      seed = (seed * 16807) % 2147483647;
-      return (seed - 1) / 2147483646;
-    };
-
-    for (let i = 0; i < 68; i++) {
-      const x = 18 + rand() * (size - 36);
-      const y = 18 + rand() * (size - 36);
-      const r = 6 + rand() * 20;
-      const a = 0.08 + rand() * 0.22;
-      const gr = g.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, `rgba(255, 255, 255, ${a})`);
-      gr.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      g.fillStyle = gr;
-      g.beginPath();
-      g.arc(x, y, r, 0, Math.PI * 2);
-      g.fill();
-    }
-
-    // Subtle capillary speckles
-    for (let i = 0; i < 160; i++) {
-      const x = 14 + rand() * (size - 28);
-      const y = 14 + rand() * (size - 28);
-      const r = 0.8 + rand() * 2.1;
-      g.fillStyle = `rgba(255, 255, 255, ${0.06 + rand() * 0.16})`;
-      g.beginPath();
-      g.arc(x, y, r, 0, Math.PI * 2);
-      g.fill();
-    }
-
-    return c;
   }
 
   _playVoiceSlot(slot) {
@@ -476,6 +437,26 @@ export class AhmetGame {
     }
   }
 
+  _loadImg(src, targetMap, key) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => {
+        if (targetMap) targetMap[key] = img;
+        if (targetMap === this.sprites && key === 'idle' && img.naturalHeight > 0) {
+          this.imgAspect = img.naturalWidth / img.naturalHeight;
+          const ph = Math.round(512 / this.imgAspect);
+          this.portraitCanvas.height = ph;
+          this.layerCanvas.height = ph;
+          this._resize();
+        }
+        resolve(img);
+      };
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+  }
+
   async _loadSprites() {
     if (this.spritesReady) return;
     if (this.loadingPromise) return this.loadingPromise;
@@ -483,26 +464,9 @@ export class AhmetGame {
     this.loadingEl.hidden = false;
     this.loadingEl.textContent = 'Ahmet hazırlanıyor... ✨';
 
-    const loadOne = (name) =>
-      new Promise((resolve) => {
-        const img = new Image();
-        img.decoding = 'async';
-        img.onload = () => {
-          this.sprites[name] = img;
-          if (name === 'idle' && img.naturalHeight > 0) {
-            this.imgAspect = img.naturalWidth / img.naturalHeight;
-            this.portraitCanvas.height = Math.round(512 / this.imgAspect);
-            this._resize();
-          }
-          resolve();
-        };
-        img.onerror = () => resolve();
-        img.src = `./assets/ahmet/${name}.webp?v=13`;
-      });
-
     this.loadingPromise = (async () => {
-      // Phase 1: landmarks + 11 core frames for fast startup
-      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=13')
+      // Phase 1: landmarks, fx-tomato, core clean frames + idle dmg1/dmg2/soot
+      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=14')
         .then((r) => (r.ok ? r.json() : {}))
         .then((d) => {
           this.landmarks = d;
@@ -511,12 +475,35 @@ export class AhmetGame {
           this.landmarks = {};
         });
 
-      await Promise.all([lmkPromise, ...CORE_FRAMES.map(loadOne)]);
+      const tomPromise = this._loadImg('./assets/ahmet/fx-tomato.webp?v=14', null, '').then((im) => {
+        this.fxTomato = im;
+      });
+
+      await Promise.all([
+        lmkPromise,
+        tomPromise,
+        ...CORE_FRAMES.map((n) => this._loadImg(`./assets/ahmet/${n}.webp?v=14`, this.sprites, n)),
+        this._loadImg('./assets/ahmet/dmg1/idle.webp?v=14', this.dmg1, 'idle'),
+        this._loadImg('./assets/ahmet/dmg2/idle.webp?v=14', this.dmg2, 'idle'),
+        this._loadImg('./assets/ahmet/soot/idle.webp?v=14', this.soot, 'idle'),
+      ]);
+
       this.spritesReady = true;
       this.loadingEl.hidden = true;
 
-      // Phase 2: immediately stream remaining 37 frames in parallel in background
-      Promise.all(EXTRA_FRAMES.map(loadOne)).catch(() => {});
+      // Phase 2: stream remaining 37 clean frames + all dmg1, dmg2, soot overlays in background
+      Promise.all([
+        ...EXTRA_FRAMES.map((n) => this._loadImg(`./assets/ahmet/${n}.webp?v=14`, this.sprites, n)),
+        ...ALL_FRAMES.filter((n) => n !== 'idle').map((n) =>
+          this._loadImg(`./assets/ahmet/dmg1/${n}.webp?v=14`, this.dmg1, n)
+        ),
+        ...ALL_FRAMES.filter((n) => n !== 'idle').map((n) =>
+          this._loadImg(`./assets/ahmet/dmg2/${n}.webp?v=14`, this.dmg2, n)
+        ),
+        ...ALL_FRAMES.filter((n) => n !== 'idle').map((n) =>
+          this._loadImg(`./assets/ahmet/soot/${n}.webp?v=14`, this.soot, n)
+        ),
+      ]).catch(() => {});
     })();
 
     return this.loadingPromise;
@@ -538,7 +525,7 @@ export class AhmetGame {
 
     await this._loadSprites();
     if (this.hp > 0) {
-      this._say('Dokun veya kaydır… yavaş vur 😅', true);
+      this._say('Dokun, kaydır veya füze at 😅', true);
     }
   }
 
@@ -548,8 +535,7 @@ export class AhmetGame {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
-    this.overlay.classList.remove('is-open');
-    this.overlay.classList.remove('is-heavy-hit');
+    this.overlay.classList.remove('is-open', 'is-heavy-hit', 'is-blast');
     setTimeout(() => {
       if (!this.running) {
         this.overlay.hidden = true;
@@ -675,8 +661,7 @@ export class AhmetGame {
       const dy = e.clientY - this.gesture.sy;
       this.gesture.cx = e.clientX;
       this.gesture.cy = e.clientY;
-      const dist = Math.hypot(dx, dy);
-      if (dist >= 36) {
+      if (Math.hypot(dx, dy) >= 36) {
         this.gesture.triggered = true;
         if (dy < -28 && Math.abs(dy) > Math.abs(dx) * 0.9) {
           this._executeStrike({
@@ -777,7 +762,6 @@ export class AhmetGame {
     const seq = ANIMS[key];
     if (!seq || seq.length === 0) return;
     if (!force && this.animQueue.length > 0 && key === 'blink') return;
-    // Fallback cleanly if an extra frame is still streaming
     this.animQueue = seq;
     this.animIdx = 0;
     const step = seq[0];
@@ -794,7 +778,7 @@ export class AhmetGame {
     requestAnimationFrame(() => {
       this.speechEl.classList.add('is-visible');
     });
-    this.speechTimer = 2.15;
+    this.speechTimer = 2.2;
   }
 
   _applyDamage(amount) {
@@ -845,54 +829,18 @@ export class AhmetGame {
     }
   }
 
-  _spawnBloodDrop(u, v, speedScale = 1) {
-    this.bloodDrops.push({
-      u: clamp(u, 0.24, 0.76),
-      v: clamp(v, 0.18, 0.78),
-      startV: clamp(v, 0.18, 0.78),
-      r: 0.0046 + Math.random() * 0.0045,
-      speed: (0.016 + Math.random() * 0.022) * speedScale,
-      maxTrail: 0.042 + Math.random() * 0.095,
-      age: 0,
-      life: 16 + Math.random() * 8,
-    });
-    if (this.bloodDrops.length > 16) this.bloodDrops.shift();
-  }
-
-  _spawnBloodMist(x, y, dirX, dirY, count = 12) {
-    for (let i = 0; i < count; i++) {
-      const spread = (Math.random() - 0.5) * 1.15;
-      const baseA = Math.atan2(dirY, dirX) + spread;
-      const spd = 95 + Math.random() * 240;
-      this.bloodParticles.push({
-        x,
-        y,
-        vx: Math.cos(baseA) * spd,
-        vy: Math.sin(baseA) * spd - 45,
-        size: 1.6 + Math.random() * 3.6,
-        color: Math.random() > 0.35 ? '#8f0a17' : '#52040b',
-        age: 0,
-        life: 0.35 + Math.random() * 0.34,
-      });
-    }
-  }
-
   _detectHitZone(uv) {
     const lm = this._getLiveLmk();
     const eyeSpan = Math.max(0.08, Math.hypot(lm.re[0] - lm.le[0], lm.re[1] - lm.le[1]));
-    const midEyeY = (lm.le[1] + lm.re[1]) * 0.5;
     const mouthX = (lm.ml[0] + lm.mr[0]) * 0.5;
     const mouthY = (lm.ml[1] + lm.mr[1]) * 0.5;
 
-    if (Math.hypot(uv.u - lm.le[0], uv.v - lm.le[1]) < eyeSpan * 0.42) return 'leftEye';
-    if (Math.hypot(uv.u - lm.re[0], uv.v - lm.re[1]) < eyeSpan * 0.42) return 'rightEye';
-    if (uv.v < midEyeY - eyeSpan * 0.25 && Math.abs(uv.u - lm.nose[0]) < eyeSpan * 0.95) {
-      return 'forehead';
-    }
+    if (Math.hypot(uv.u - lm.le[0], uv.v - lm.le[1]) < eyeSpan * 0.44) return 'leftEye';
+    if (Math.hypot(uv.u - lm.re[0], uv.v - lm.re[1]) < eyeSpan * 0.44) return 'rightEye';
     if (Math.hypot(uv.u - lm.nose[0], uv.v - lm.nose[1]) < eyeSpan * 0.36) return 'nose';
     if (
-      Math.abs(uv.u - mouthX) < eyeSpan * 0.62 &&
-      uv.v > mouthY - eyeSpan * 0.22 &&
+      Math.abs(uv.u - mouthX) < eyeSpan * 0.65 &&
+      uv.v > mouthY - eyeSpan * 0.24 &&
       uv.v < mouthY + eyeSpan * 0.72
     ) {
       return 'mouth';
@@ -903,7 +851,6 @@ export class AhmetGame {
   _executeStrike({ x, y, kind, dirX, dirY, heavy }) {
     const uv = this._screenToUV(x, y);
     const zone = this._detectHitZone(uv);
-    const lm = this._getLiveLmk();
 
     this.combo = this.comboTimer > 0 ? this.combo + 1 : 1;
     this.comboTimer = 1.45;
@@ -914,7 +861,6 @@ export class AhmetGame {
     let animKey = 'slapLeft';
     let dmg = strong ? 10 : 6;
     let quotePool = QUOTES.slap;
-    let bloodSpawned = false;
     let recoilSign = -1;
 
     if (kind === 'uppercut') {
@@ -922,109 +868,61 @@ export class AhmetGame {
       recoilSign = 0;
       dmg = 12;
       quotePool = QUOTES.chin;
-      this.injury.mouth = clamp(this.injury.mouth + 0.36, 0, 1);
-      this.injury.mouthBlood = clamp(this.injury.mouthBlood + 0.44, 0, 1);
-      this.injury.noseBlood = clamp(this.injury.noseBlood + 0.18, 0, 1);
-      this._spawnBloodDrop((lm.ml[0] + lm.mr[0]) * 0.52, (lm.ml[1] + lm.mr[1]) * 0.5 + 0.014, 1.25);
-      bloodSpawned = true;
+      this.injury.mouth = clamp(this.injury.mouth + 0.40, 0, 1);
+      this.injury.nose = clamp(this.injury.nose + 0.16, 0, 1);
     } else if (kind === 'hook-left') {
-      // Swiped RIGHT -> LEFT: head whips toward viewer's LEFT (hookLeft)
       animKey = 'hookLeft';
       recoilSign = -1;
       dmg = 11;
-      this.injury.rightCheek = clamp(this.injury.rightCheek + 0.34, 0, 1);
-      this.injury.rightCheekScrape = clamp(this.injury.rightCheekScrape + 0.30, 0, 1);
-      this.injury.rightEye = clamp(this.injury.rightEye + 0.28, 0, 1);
-      if (this.injury.rightEye >= 0.38) {
-        this.injury.rightBrowBlood = clamp(this.injury.rightBrowBlood + 0.42, 0, 1);
-        this._spawnBloodDrop(lm.re[0] + 0.04, lm.re[1] - 0.025, 1.15);
-        bloodSpawned = true;
-      }
-      quotePool = this.injury.rightEye > 0.42 ? QUOTES.eye : QUOTES.slap;
+      this.injury.rightCheek = clamp(this.injury.rightCheek + 0.38, 0, 1);
+      this.injury.rightEye = clamp(this.injury.rightEye + 0.34, 0, 1);
+      quotePool = this.injury.rightEye > 0.4 ? QUOTES.eye : QUOTES.slap;
     } else if (kind === 'hook-right') {
-      // Swiped LEFT -> RIGHT: head whips toward viewer's RIGHT (hookRight)
       animKey = 'hookRight';
       recoilSign = 1;
       dmg = 11;
-      this.injury.leftCheek = clamp(this.injury.leftCheek + 0.34, 0, 1);
-      this.injury.leftCheekScrape = clamp(this.injury.leftCheekScrape + 0.30, 0, 1);
-      this.injury.leftEye = clamp(this.injury.leftEye + 0.28, 0, 1);
-      if (this.injury.leftEye >= 0.38) {
-        this.injury.leftBrowBlood = clamp(this.injury.leftBrowBlood + 0.42, 0, 1);
-        this._spawnBloodDrop(lm.le[0] - 0.04, lm.le[1] - 0.025, 1.15);
-        bloodSpawned = true;
-      }
-      quotePool = this.injury.leftEye > 0.42 ? QUOTES.eye : QUOTES.slap;
+      this.injury.leftCheek = clamp(this.injury.leftCheek + 0.38, 0, 1);
+      this.injury.leftEye = clamp(this.injury.leftEye + 0.34, 0, 1);
+      quotePool = this.injury.leftEye > 0.4 ? QUOTES.eye : QUOTES.slap;
     } else {
-      // Anatomical tap zone strike
       if (zone === 'leftEye') {
         animKey = 'slapRight';
         recoilSign = 1;
         quotePool = QUOTES.eye;
-        this.injury.leftEye = clamp(this.injury.leftEye + 0.30 * mult, 0, 1);
-        if (this.injury.leftEye >= 0.40) {
-          this.injury.leftBrowBlood = clamp(this.injury.leftBrowBlood + 0.38, 0, 1);
-          this._spawnBloodDrop(lm.le[0] - 0.036, lm.le[1] - 0.024);
-          bloodSpawned = true;
-        }
+        this.injury.leftEye = clamp(this.injury.leftEye + 0.36 * mult, 0, 1);
+        this.injury.leftCheek = clamp(this.injury.leftCheek + 0.18 * mult, 0, 1);
       } else if (zone === 'rightEye') {
         animKey = 'slapLeft';
         recoilSign = -1;
         quotePool = QUOTES.eye;
-        this.injury.rightEye = clamp(this.injury.rightEye + 0.30 * mult, 0, 1);
-        if (this.injury.rightEye >= 0.40) {
-          this.injury.rightBrowBlood = clamp(this.injury.rightBrowBlood + 0.38, 0, 1);
-          this._spawnBloodDrop(lm.re[0] + 0.036, lm.re[1] - 0.024);
-          bloodSpawned = true;
-        }
+        this.injury.rightEye = clamp(this.injury.rightEye + 0.36 * mult, 0, 1);
+        this.injury.rightCheek = clamp(this.injury.rightCheek + 0.18 * mult, 0, 1);
       } else if (zone === 'nose') {
         animKey = 'jabNose';
         recoilSign = 0;
         quotePool = QUOTES.nose;
-        this.injury.nose = clamp(this.injury.nose + 0.34 * mult, 0, 1);
-        this.injury.noseBlood = clamp(this.injury.noseBlood + 0.38 * mult, 0, 1);
-        this._spawnBloodDrop(lm.nose[0] + (Math.random() - 0.5) * 0.014, lm.nose[1] + 0.015, 1.15);
-        bloodSpawned = true;
-      } else if (zone === 'forehead') {
-        animKey = 'jabNose';
-        recoilSign = 0;
-        this.injury.forehead = clamp(this.injury.forehead + 0.32 * mult, 0, 1);
-        if (this.injury.forehead >= 0.25) {
-          this.injury.foreheadBlood = clamp(this.injury.foreheadBlood + 0.38, 0, 1);
-          this._spawnBloodDrop(lm.nose[0] + 0.014, lm.le[1] - 0.072);
-          bloodSpawned = true;
-        }
+        this.injury.nose = clamp(this.injury.nose + 0.40 * mult, 0, 1);
+        this.injury.mouth = clamp(this.injury.mouth + 0.20 * mult, 0, 1);
       } else if (zone === 'mouth') {
         animKey = 'uppercut';
         recoilSign = 0;
         quotePool = QUOTES.chin;
-        this.injury.mouth = clamp(this.injury.mouth + 0.32 * mult, 0, 1);
-        if (this.injury.mouth >= 0.26) {
-          this.injury.mouthBlood = clamp(this.injury.mouthBlood + 0.38, 0, 1);
-          this._spawnBloodDrop((lm.ml[0] + lm.mr[0]) * 0.5 + 0.018, (lm.ml[1] + lm.mr[1]) * 0.5 + 0.016);
-          bloodSpawned = true;
-        }
+        this.injury.mouth = clamp(this.injury.mouth + 0.40 * mult, 0, 1);
       } else if (zone === 'leftCheek') {
         animKey = 'slapRight';
         recoilSign = 1;
-        this.injury.leftCheek = clamp(this.injury.leftCheek + 0.28 * mult, 0, 1);
-        if (this.injury.leftCheek >= 0.55) {
-          this.injury.leftCheekScrape = clamp(this.injury.leftCheekScrape + 0.30, 0, 1);
-        }
+        this.injury.leftCheek = clamp(this.injury.leftCheek + 0.34 * mult, 0, 1);
+        this.injury.leftEye = clamp(this.injury.leftEye + 0.14 * mult, 0, 1);
       } else {
         animKey = 'slapLeft';
         recoilSign = -1;
-        this.injury.rightCheek = clamp(this.injury.rightCheek + 0.28 * mult, 0, 1);
-        if (this.injury.rightCheek >= 0.55) {
-          this.injury.rightCheekScrape = clamp(this.injury.rightCheekScrape + 0.30, 0, 1);
-        }
+        this.injury.rightCheek = clamp(this.injury.rightCheek + 0.34 * mult, 0, 1);
+        this.injury.rightEye = clamp(this.injury.rightEye + 0.14 * mult, 0, 1);
       }
     }
 
-    // Play smooth 4-6 frame LivePortrait sequence
     this._playAnim(animKey, true);
 
-    // Hitstop, camera zoom punch & heavy crimson edge flash
     this.hitstop = strong ? 0.052 : 0.030;
     this.shakeMag = Math.min(22, (strong ? 13 : 7) + this.combo * 0.65);
     this.camZoom = strong ? 1.072 : 1.028;
@@ -1060,21 +958,6 @@ export class AhmetGame {
       dirY,
       strong ? 0.14 : 0.10
     );
-
-    if (uv.u >= 0.22 && uv.u <= 0.78 && uv.v >= 0.2 && uv.v <= 0.72) {
-      this.blushMarks.push({ u: uv.u, v: uv.v, age: 0, life: 5.4 });
-      if (this.blushMarks.length > 5) this.blushMarks.shift();
-    }
-
-    if (bloodSpawned || strong) {
-      this._spawnBloodMist(
-        x,
-        y,
-        dirX || -0.3,
-        dirY || -0.4,
-        isFinisher ? 16 : bloodSpawned ? 10 : 6
-      );
-    }
 
     this.comicPops.push({
       x: clamp(x, 68, this.width - 68),
@@ -1129,36 +1012,29 @@ export class AhmetGame {
   }
 
   _onWaterHit(tx, ty) {
-    this.wetLevel = 1.0;
-    this.tomatoMarks = [];
-
-    // Spawn brief diluted pink-water streaks if there was active bleeding
-    const hadBlood =
-      this.injury.noseBlood > 0.1 ||
-      this.injury.mouthBlood > 0.1 ||
-      this.injury.leftBrowBlood > 0.1 ||
-      this.injury.rightBrowBlood > 0.1 ||
-      this.injury.foreheadBlood > 0.1 ||
-      this.bloodDrops.length > 0;
-    if (hadBlood) {
-      const lm = this._getLiveLmk();
-      for (let i = 0; i < 6; i++) {
-        this.pinkStreaks.push({
-          u: clamp(lm.nose[0] + (Math.random() - 0.5) * 0.22, 0.28, 0.72),
-          v: clamp(lm.nose[1] + (Math.random() - 0.3) * 0.14, 0.26, 0.62),
-          len: 0.08 + Math.random() * 0.11,
+    // Wash away soot (with quick steam puffs!), tomato splats & slightly lighten dmg2
+    if (this.sootLevel > 0.1) {
+      for (let i = 0; i < 14; i++) {
+        this.smokePuffs.push({
+          x: tx + (Math.random() - 0.5) * 110,
+          y: ty + (Math.random() - 0.5) * 90,
+          vx: (Math.random() - 0.5) * 45,
+          vy: -(35 + Math.random() * 55),
+          r: 14 + Math.random() * 18,
+          vr: 18,
+          color: '235, 240, 248',
+          alpha: 0.45,
           age: 0,
-          life: 2.2 + Math.random() * 1.2,
+          life: 0.9 + Math.random() * 0.5,
         });
       }
     }
-
-    this.bloodDrops = [];
-    this.injury.noseBlood *= 0.22;
-    this.injury.mouthBlood *= 0.22;
-    this.injury.leftBrowBlood *= 0.22;
-    this.injury.rightBrowBlood *= 0.22;
-    this.injury.foreheadBlood *= 0.22;
+    this.sootLevel = 0;
+    this.wetLevel = 1.0;
+    this.tomatoMarks = [];
+    for (const k of Object.keys(this.injury)) {
+      this.injury[k] *= 0.85;
+    }
 
     this.shakeMag = Math.max(this.shakeMag, 9);
     this.recoilVy += 120;
@@ -1203,29 +1079,119 @@ export class AhmetGame {
     if (!this.ko && type !== 'plush') {
       this._playAnim('surprised', true);
     }
+    const isMissile = type === 'missile';
     this.projectiles.push({
       type,
       emoji: meta.emoji,
       size: meta.size,
       damage: meta.damage,
       spin: meta.spin,
-      sx: this.width - 54,
-      sy: this.height * 0.56,
-      tx: this.cx + (Math.random() - 0.5) * this.drawW * 0.26,
-      ty: this.cy - this.drawH * (0.04 + Math.random() * 0.14),
+      sx: this.width - 42,
+      sy: isMissile ? this.height * 0.72 : this.height * 0.56,
+      tx: isMissile ? this.cx : this.cx + (Math.random() - 0.5) * this.drawW * 0.26,
+      ty: isMissile ? this.cy - this.drawH * 0.08 : this.cy - this.drawH * (0.04 + Math.random() * 0.14),
       t: 0,
-      dur: 0.42,
+      dur: isMissile ? 0.62 : 0.42,
       phase: 'fly',
       vx: 0,
       vy: 0,
-      x: 0,
-      y: 0,
+      x: this.width - 42,
+      y: isMissile ? this.height * 0.72 : this.height * 0.56,
       rot: 0,
+      prevX: this.width - 42,
+      prevY: isMissile ? this.height * 0.72 : this.height * 0.56,
     });
-    this._playVoiceSlot('throw');
+    this._playVoiceSlot(isMissile ? 'missile' : 'throw');
+  }
+
+  _detonateMissile(pr) {
+    const tx = pr.tx;
+    const ty = pr.ty;
+
+    this.combo = this.comboTimer > 0 ? this.combo + 1 : 1;
+    this.comboTimer = 1.65;
+    this.hitstop = 0.085;
+    this.shakeMag = 30;
+    this.camZoom = 1.11;
+    this.blastFlash = 1.0;
+    this.blastTimer = 0.34;
+    this.overlay.classList.add('is-blast');
+
+    // Full soot charred face + boost all injuries!
+    this.sootLevel = 1.0;
+    for (const k of Object.keys(this.injury)) {
+      this.injury[k] = clamp(this.injury[k] + 0.28, 0, 1);
+    }
+
+    // Launch recoil
+    this.recoilVx -= 320;
+    this.recoilVy -= 340;
+    this.recoilVrot -= 4.8;
+    this.squashX = 0.86;
+    this.squashY = 1.16;
+    this._indentMesh(0.5, 0.44, 0, -0.5, 0.18);
+    this._playAnim(Math.random() > 0.5 ? 'uppercut' : 'hookLeft', true);
+
+    // Expanding fiery shockwave rings
+    this.blastRings.push(
+      { x: tx, y: ty, r: 16, maxR: 220, age: 0, life: 0.42, color: '255, 224, 150', lw: 16 },
+      { x: tx, y: ty, r: 8, maxR: 165, age: 0, life: 0.32, color: '255, 118, 42', lw: 10 }
+    );
+
+    // 34 fireball & glowing ember particles
+    for (let i = 0; i < 34; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 110 + Math.random() * 360;
+      const col = pickRandom(['#fff3b0', '#ffba08', '#f48c06', '#e85d04', '#dc2f02']);
+      this.particles.push({
+        x: tx,
+        y: ty,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 40,
+        size: 4 + Math.random() * 9,
+        color: col,
+        age: 0,
+        life: 0.45 + Math.random() * 0.45,
+      });
+    }
+
+    // 18 rising dark mushroom smoke puffs
+    for (let i = 0; i < 18; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const dist = Math.random() * 56;
+      this.smokePuffs.push({
+        x: tx + Math.cos(a) * dist,
+        y: ty + Math.sin(a) * dist * 0.7,
+        vx: Math.cos(a) * (25 + Math.random() * 65),
+        vy: -(55 + Math.random() * 110),
+        r: 18 + Math.random() * 26,
+        vr: 26 + Math.random() * 22,
+        color: i % 3 === 0 ? '68, 52, 48' : '38, 34, 34',
+        alpha: 0.78,
+        age: 0,
+        life: 1.2 + Math.random() * 0.85,
+      });
+    }
+
+    this.comicPops.push({
+      x: tx,
+      y: ty - 34,
+      word: 'KABOOM!!',
+      rot: -0.08,
+      age: 0,
+      life: 0.72,
+    });
+
+    this._say(pickRandom(QUOTES.missile), true);
+    this._applyDamage(pr.damage);
   }
 
   _onProjectileHit(pr) {
+    if (pr.type === 'missile') {
+      this._detonateMissile(pr);
+      return;
+    }
+
     const uv = this._screenToUV(pr.tx, pr.ty);
     if (pr.type === 'plush') {
       this._playAnim('happy', true);
@@ -1264,8 +1230,7 @@ export class AhmetGame {
     if (pr.type === 'slipper') {
       this._playAnim('hookLeft', true);
       this.injury.rightCheek = clamp(this.injury.rightCheek + 0.36, 0, 1);
-      this.injury.rightCheekScrape = clamp(this.injury.rightCheekScrape + 0.25, 0, 1);
-      this.injury.noseBlood = clamp(this.injury.noseBlood + 0.16, 0, 1);
+      this.injury.rightEye = clamp(this.injury.rightEye + 0.22, 0, 1);
       this.heavyHitTimer = 0.15;
       this.overlay.classList.add('is-heavy-hit');
       this.comicPops.push({
@@ -1293,13 +1258,30 @@ export class AhmetGame {
       }
     } else if (pr.type === 'tomato') {
       this._playAnim('jabNose', true);
+      // Real photorealistic crushed tomato splat!
       this.tomatoMarks.push({
-        u: clamp(uv.u, 0.25, 0.75),
-        v: clamp(uv.v, 0.22, 0.66),
-        r: 0.08 + Math.random() * 0.04,
+        u: clamp(uv.u, 0.30, 0.70),
+        v: clamp(uv.v, 0.28, 0.62),
+        scale: 0.22 + Math.random() * 0.08,
+        rot: (Math.random() - 0.5) * 1.1,
         drip: 0,
       });
       if (this.tomatoMarks.length > 4) this.tomatoMarks.shift();
+      // Juicy tomato splatter droplets bursting outward
+      for (let i = 0; i < 16; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = 85 + Math.random() * 185;
+        this.particles.push({
+          x: pr.tx,
+          y: pr.ty,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd - 40,
+          size: 2.5 + Math.random() * 4.5,
+          color: i % 3 === 0 ? '#f2dc8c' : '#be161c',
+          age: 0,
+          life: 0.38 + Math.random() * 0.24,
+        });
+      }
     }
 
     this._say(pickRandom(QUOTES[pr.type]), true);
@@ -1314,28 +1296,15 @@ export class AhmetGame {
     this.comboTimer = 0;
     this.tomatoMarks = [];
     this.waterDrops = [];
-    this.bloodDrops = [];
-    this.pinkStreaks = [];
-    this.blushMarks = [];
     this.wetLevel = 0;
+    this.sootLevel = 0;
 
-    const hadNose = this.injury.nose > 0.2 || this.injury.noseBlood > 0.2;
-    const hadCheek = this.injury.leftCheek > 0.2 || this.injury.rightCheek > 0.2;
-    this.injury.noseBlood = 0;
-    this.injury.mouthBlood = 0;
-    this.injury.leftBrowBlood = 0;
-    this.injury.rightBrowBlood = 0;
-    this.injury.foreheadBlood = 0;
-    const keep = fullRevive ? 0 : 0.30;
-    this.injury.leftEye *= keep;
-    this.injury.rightEye *= keep;
-    this.injury.leftCheek *= keep;
-    this.injury.rightCheek *= keep;
-    this.injury.leftCheekScrape *= keep;
-    this.injury.rightCheekScrape *= keep;
-    this.injury.nose *= keep;
-    this.injury.mouth *= keep;
-    this.injury.forehead *= keep;
+    const hadNose = this.injury.nose > 0.25;
+    const hadCheek = this.injury.leftCheek > 0.25 || this.injury.rightCheek > 0.25;
+    const keep = fullRevive ? 0 : 0.28;
+    for (const k of Object.keys(this.injury)) {
+      this.injury[k] *= keep;
+    }
 
     this.bandaids = [];
     if (hadNose) {
@@ -1376,134 +1345,107 @@ export class AhmetGame {
     }
   }
 
-  // Stamp organic mottled bruise grain using reusable offscreen canvas
-  _drawOrganicBruise(pCtx, cx, cy, rx, ry, rot, alpha, colorRgb, mode = 'multiply') {
-    if (alpha <= 0.01) return;
-    const bCtx = this.bCtx;
-    const s = 128;
-    bCtx.clearRect(0, 0, s, s);
-    bCtx.globalCompositeOperation = 'source-over';
-
-    // Fill soft base radial gradient
-    const gr = bCtx.createRadialGradient(s * 0.5, s * 0.5, 4, s * 0.5, s * 0.5, s * 0.48);
-    gr.addColorStop(0, `rgba(${colorRgb}, ${Math.min(1, alpha)})`);
-    gr.addColorStop(0.58, `rgba(${colorRgb}, ${Math.min(1, alpha * 0.62)})`);
-    gr.addColorStop(1, `rgba(${colorRgb}, 0)`);
-    bCtx.fillStyle = gr;
-    bCtx.fillRect(0, 0, s, s);
-
-    // Modulate with organic capillary grain so skin looks naturally mottled (not flat circle)
-    bCtx.globalCompositeOperation = 'destination-in';
-    bCtx.globalAlpha = 0.85;
-    bCtx.drawImage(this.bruiseTexCanvas, 0, 0);
-    // Keep soft core cohesion
-    bCtx.globalAlpha = 0.42;
-    bCtx.fillStyle = gr;
-    bCtx.fillRect(0, 0, s, s);
-    bCtx.globalAlpha = 1;
-    bCtx.globalCompositeOperation = 'source-over';
-
-    pCtx.save();
-    pCtx.globalCompositeOperation = mode;
-    pCtx.translate(cx, cy);
-    pCtx.rotate(rot);
-    pCtx.drawImage(this.bruiseStampCanvas, -rx, -ry, rx * 2, ry * 2);
-    pCtx.restore();
+  _drawCrossFaded(targetCtx, map, fallbackImg, pw, ph, alpha) {
+    const imPrev = map[this.prevFrame] || map.idle || fallbackImg;
+    const imCurr = map[this.currFrame] || map.idle || fallbackImg;
+    if (!imCurr) return false;
+    targetCtx.globalCompositeOperation = 'source-over';
+    if (alpha < 0.995 && imPrev && imPrev !== imCurr) {
+      targetCtx.globalAlpha = 1;
+      targetCtx.drawImage(imPrev, 0, 0, pw, ph);
+      targetCtx.globalAlpha = alpha;
+      targetCtx.drawImage(imCurr, 0, 0, pw, ph);
+      targetCtx.globalAlpha = 1;
+    } else {
+      targetCtx.globalAlpha = 1;
+      targetCtx.drawImage(imCurr, 0, 0, pw, ph);
+    }
+    return true;
   }
 
-  // Realistic jagged skin fissure with inflamed rim & dark crimson interior
-  _drawSkinFissure(pCtx, x0, y0, x1, y1, intensity, seed = 1) {
-    if (intensity <= 0.05) return;
-    const a = Math.min(0.95, intensity * 1.15);
-    const dx = x1 - x0;
-    const dy = y1 - y0;
-    const len = Math.max(1, Math.hypot(dx, dy));
-    const nx = -dy / len;
-    const ny = dx / len;
+  _stampMaskEllipse(lCtx, cx, cy, rx, ry, intensity) {
+    if (intensity <= 0.01) return;
+    lCtx.save();
+    lCtx.translate(cx, cy);
+    lCtx.scale(rx, ry);
+    const g = lCtx.createRadialGradient(0, 0, 0.15, 0, 0, 1);
+    const a = clamp(intensity, 0, 1);
+    g.addColorStop(0, `rgba(255,255,255,${a})`);
+    g.addColorStop(0.55, `rgba(255,255,255,${a * 0.78})`);
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    lCtx.fillStyle = g;
+    lCtx.beginPath();
+    lCtx.arc(0, 0, 1, 0, Math.PI * 2);
+    lCtx.fill();
+    lCtx.restore();
+  }
 
-    const trace = (ctx) => {
-      ctx.beginPath();
-      ctx.moveTo(x0, y0);
-      const segs = 5;
-      for (let i = 1; i < segs; i++) {
-        const t = i / segs;
-        const j = Math.sin(t * 9.3 + seed * 3.1) * 1.6;
-        ctx.lineTo(x0 + dx * t + nx * j, y0 + dy * t + ny * j);
-      }
-      ctx.lineTo(x1, y1);
-      ctx.stroke();
+  // Reveal a real AI-inpainted layer (dmg1 or dmg2) per hit zone using live landmarks
+  _compositeInjuryLayer(pCtx, map, tier, alpha, lm, pw, ph) {
+    const imCurr = map[this.currFrame] || map.idle;
+    if (!imCurr) return;
+    const inj = this.injury;
+    const globalTier =
+      tier === 1
+        ? clamp((88 - this.hp) / 40, 0, 1)
+        : clamp((52 - this.hp) / 38, 0, 1);
+
+    const thresh = tier === 1 ? 0.05 : 0.30;
+    const zoneW = (val) => {
+      const zw = tier === 1 ? clamp(val * 1.4, 0, 1) : clamp((val - thresh) / 0.45, 0, 1);
+      return Math.max(zw, globalTier);
     };
 
-    pCtx.save();
-    pCtx.globalCompositeOperation = 'source-atop';
-    pCtx.lineCap = 'round';
-    pCtx.lineJoin = 'round';
+    const wLE = zoneW(inj.leftEye);
+    const wRE = zoneW(inj.rightEye);
+    const wLC = zoneW(inj.leftCheek);
+    const wRC = zoneW(inj.rightCheek);
+    const wN = zoneW(inj.nose);
+    const wM = zoneW(inj.mouth);
+    if (Math.max(wLE, wRE, wLC, wRC, wN, wM) <= 0.02) return;
 
-    // Inflamed reddened rim
-    pCtx.strokeStyle = `rgba(164, 34, 42, ${a * 0.48})`;
-    pCtx.lineWidth = 4.6;
-    trace(pCtx);
+    const lCtx = this.lCtx;
+    lCtx.clearRect(0, 0, pw, ph);
+    if (!this._drawCrossFaded(lCtx, map, null, pw, ph, alpha)) return;
 
-    // Glossy blood edge
-    pCtx.strokeStyle = `rgba(148, 12, 24, ${a * 0.85})`;
-    pCtx.lineWidth = 2.4;
-    trace(pCtx);
+    const eyeDist = Math.max(0.08, Math.hypot(lm.re[0] - lm.le[0], lm.re[1] - lm.le[1])) * pw;
+    const px = (pt) => pt[0] * pw;
+    const py = (pt) => pt[1] * ph;
+    const mx = (px(lm.ml) + px(lm.mr)) * 0.5;
+    const my = (py(lm.ml) + py(lm.mr)) * 0.5;
 
-    // Dark recessed cut core
-    pCtx.strokeStyle = `rgba(44, 3, 8, ${a})`;
-    pCtx.lineWidth = 1.25;
-    trace(pCtx);
+    // Mask the AI injury layer strictly to damaged zones (keeps clean skin elsewhere!)
+    lCtx.globalCompositeOperation = 'destination-in';
+    lCtx.save();
+    lCtx.clearRect(0, 0, 0, 0); // no-op safety
+    lCtx.restore();
 
-    pCtx.restore();
-  }
-
-  _drawBloodTrickle(pCtx, sx, sy, length, width, wobbleSeed = 1) {
-    if (length <= 2) return;
-    pCtx.save();
-    pCtx.globalCompositeOperation = 'source-atop';
-    pCtx.lineCap = 'round';
-    pCtx.lineJoin = 'round';
-
-    const steps = 7;
-    let prevX = sx;
-    let prevY = sy;
-    for (let i = 1; i <= steps; i++) {
-      const t = i / steps;
-      const wob = Math.sin(t * 5.8 + wobbleSeed) * width * 0.7;
-      const curX = sx + wob;
-      const curY = sy + length * t;
-      const segW = width * (1.28 - t * 0.42 + Math.sin(t * 8.4 + wobbleSeed) * 0.14);
-
-      pCtx.strokeStyle = 'rgba(158, 15, 28, 0.86)';
-      pCtx.lineWidth = segW * 1.42;
-      pCtx.beginPath();
-      pCtx.moveTo(prevX, prevY);
-      pCtx.lineTo(curX, curY);
-      pCtx.stroke();
-
-      pCtx.strokeStyle = 'rgba(82, 4, 11, 0.95)';
-      pCtx.lineWidth = segW * 0.76;
-      pCtx.beginPath();
-      pCtx.moveTo(prevX, prevY);
-      pCtx.lineTo(curX, curY);
-      pCtx.stroke();
-
-      prevX = curX;
-      prevY = curY;
+    // Build feathered union mask inside a temporary pass using destination-in?
+    // Simpler: draw white radial zones using 'lighter' into temp? No, use a tiny inline mask canvas or drawImage per zone.
+    // Even cleaner & zero extra allocation: clip-stamp into portraitCanvas per zone? Actually let's use one cached maskCanvas!
+    if (!this.maskCanvas) {
+      this.maskCanvas = document.createElement('canvas');
+      this.maskCanvas.width = pw;
+      this.maskCanvas.height = ph;
+      this.mCtx = this.maskCanvas.getContext('2d');
     }
+    const mCtx = this.mCtx;
+    mCtx.clearRect(0, 0, pw, ph);
+    mCtx.globalCompositeOperation = 'source-over';
 
-    // Wet pooling teardrop tip
-    pCtx.fillStyle = 'rgba(82, 4, 11, 0.96)';
-    pCtx.beginPath();
-    pCtx.ellipse(prevX, prevY, width * 0.92, width * 1.22, 0, 0, Math.PI * 2);
-    pCtx.fill();
+    this._stampMaskEllipse(mCtx, px(lm.le), py(lm.le) + eyeDist * 0.08, eyeDist * 0.46, eyeDist * 0.42, wLE);
+    this._stampMaskEllipse(mCtx, px(lm.re), py(lm.re) + eyeDist * 0.08, eyeDist * 0.46, eyeDist * 0.42, wRE);
+    this._stampMaskEllipse(mCtx, px(lm.le) - eyeDist * 0.24, py(lm.nose) + eyeDist * 0.14, eyeDist * 0.48, eyeDist * 0.40, wLC);
+    this._stampMaskEllipse(mCtx, px(lm.re) + eyeDist * 0.24, py(lm.nose) + eyeDist * 0.14, eyeDist * 0.48, eyeDist * 0.40, wRC);
+    this._stampMaskEllipse(mCtx, px(lm.nose), py(lm.nose) + eyeDist * 0.04, eyeDist * 0.30, eyeDist * 0.36, wN);
+    this._stampMaskEllipse(mCtx, mx, my + eyeDist * 0.06, eyeDist * 0.44, eyeDist * 0.32, wM);
 
-    // Specular wet highlight
-    pCtx.fillStyle = 'rgba(255, 224, 224, 0.60)';
-    pCtx.beginPath();
-    pCtx.ellipse(prevX - width * 0.24, prevY - width * 0.34, width * 0.24, width * 0.36, -0.3, 0, Math.PI * 2);
-    pCtx.fill();
+    lCtx.drawImage(this.maskCanvas, 0, 0);
+    lCtx.globalCompositeOperation = 'source-over';
 
+    pCtx.save();
+    pCtx.globalCompositeOperation = 'source-over';
+    pCtx.drawImage(this.layerCanvas, 0, 0);
     pCtx.restore();
   }
 
@@ -1543,7 +1485,6 @@ export class AhmetGame {
         pCtx.fill();
       }
     }
-
     pCtx.restore();
   }
 
@@ -1553,201 +1494,63 @@ export class AhmetGame {
     const pCtx = this.pCtx;
     pCtx.clearRect(0, 0, pw, ph);
 
-    const imgPrev = this.sprites[this.prevFrame] || this.sprites.idle;
     const imgCurr = this.sprites[this.currFrame] || this.sprites.idle;
     if (!imgCurr) return;
-
     const alpha = easeOutCubic(this.fadeT);
-    pCtx.globalCompositeOperation = 'source-over';
-    if (alpha < 0.995 && imgPrev && imgPrev !== imgCurr) {
-      pCtx.globalAlpha = 1;
-      pCtx.drawImage(imgPrev, 0, 0, pw, ph);
-      pCtx.globalAlpha = alpha;
-      pCtx.drawImage(imgCurr, 0, 0, pw, ph);
-      pCtx.globalAlpha = 1;
-    } else {
-      pCtx.globalAlpha = 1;
-      pCtx.drawImage(imgCurr, 0, 0, pw, ph);
-    }
-
-    // All injuries/blood are strictly clipped to portrait silhouette (source-atop)
     const lm = this._getLiveLmk();
-    const eyeDist = Math.max(0.08, Math.hypot(lm.re[0] - lm.le[0], lm.re[1] - lm.le[1])) * pw;
-    const px = (pt) => pt[0] * pw;
-    const py = (pt) => pt[1] * ph;
-    const inj = this.injury;
 
-    // 1. Fresh mottled slap erythema
-    for (const m of this.blushMarks) {
-      const a = (1 - m.age / m.life) * 0.42;
-      this._drawOrganicBruise(pCtx, m.u * pw, m.v * ph, eyeDist * 0.46, eyeDist * 0.36, 0.18, a, '192, 46, 56', 'multiply');
-    }
+    // 1) Base clean portrait (cross-faded)
+    this._drawCrossFaded(pCtx, this.sprites, this.sprites.idle, pw, ph, alpha);
 
-    // 2. Persistent mottled cheek bruising & light scrapes
-    for (const side of ['left', 'right']) {
-      const val = side === 'left' ? inj.leftCheek : inj.rightCheek;
-      const scr = side === 'left' ? inj.leftCheekScrape : inj.rightCheekScrape;
-      const sgn = side === 'left' ? -1 : 1;
-      const cx = px(side === 'left' ? lm.le : lm.re) + sgn * eyeDist * 0.22;
-      const cy = py(lm.nose) + eyeDist * 0.16;
+    // 2) Real AI-inpainted Tier 1 (bruised eye/cheek + small lip cut)
+    this._compositeInjuryLayer(pCtx, this.dmg1, 1, alpha, lm, pw, ph);
 
-      if (val > 0.04) {
-        this._drawOrganicBruise(pCtx, cx, cy, eyeDist * 0.48, eyeDist * 0.38, sgn * 0.22, val * 0.64, '148, 42, 62', 'multiply');
-        if (val > 0.40) {
-          this._drawOrganicBruise(pCtx, cx - sgn * 4, cy + 4, eyeDist * 0.30, eyeDist * 0.24, sgn * 0.16, (val - 0.36) * 0.72, '78, 32, 62', 'multiply');
-        }
-      }
-      if (scr > 0.05) {
-        this._drawSkinFissure(pCtx, cx - sgn * 8, cy - 10, cx + sgn * 10, cy - 3, scr * 0.7, side === 'left' ? 2 : 5);
-        this._drawSkinFissure(pCtx, cx - sgn * 5, cy - 4, cx + sgn * 11, cy + 2, scr * 0.55, side === 'left' ? 3 : 7);
-      }
-    }
+    // 3) Real AI-inpainted Tier 2 (heavy swollen eyes + split bleeding lip, forehead blob removed!)
+    this._compositeInjuryLayer(pCtx, this.dmg2, 2, alpha, lm, pw, ph);
 
-    // 3. Periorbital black eyes + 3D puffed lower eyelid highlight + brow laceration & temple blood
-    for (const side of ['left', 'right']) {
-      const val = side === 'left' ? inj.leftEye : inj.rightEye;
-      const browBld = side === 'left' ? inj.leftBrowBlood : inj.rightBrowBlood;
-      const ex = px(side === 'left' ? lm.le : lm.re);
-      const ey = py(side === 'left' ? lm.le : lm.re);
-      const sgn = side === 'left' ? -1 : 1;
-
-      if (val > 0.04) {
-        // Outer yellowish-olive healing halo
-        this._drawOrganicBruise(pCtx, ex + sgn * 5, ey + eyeDist * 0.16, eyeDist * 0.50, eyeDist * 0.36, sgn * 0.18, val * 0.44, '124, 104, 38', 'multiply');
-        // Deep mottled plum-purple under-eye hematoma
-        this._drawOrganicBruise(pCtx, ex + sgn * 2, ey + eyeDist * 0.12, eyeDist * 0.38, eyeDist * 0.28, sgn * 0.12, val * 0.82, '66, 26, 56', 'multiply');
-        // Dark swelling crease
-        this._drawOrganicBruise(pCtx, ex, ey + eyeDist * 0.06, eyeDist * 0.28, eyeDist * 0.16, sgn * 0.08, val * 0.62, '38, 16, 34', 'multiply');
-        // Subtle 3D puffed lower-eyelid specular ridge
-        if (val > 0.28) {
-          pCtx.save();
-          pCtx.globalCompositeOperation = 'screen';
-          const hg = pCtx.createRadialGradient(ex, ey + eyeDist * 0.11, 1, ex, ey + eyeDist * 0.11, eyeDist * 0.22);
-          hg.addColorStop(0, `rgba(255, 224, 214, ${Math.min(0.16, val * 0.18)})`);
-          hg.addColorStop(1, 'rgba(255, 224, 214, 0)');
-          pCtx.fillStyle = hg;
-          pCtx.beginPath();
-          pCtx.ellipse(ex, ey + eyeDist * 0.11, eyeDist * 0.22, eyeDist * 0.07, sgn * 0.06, 0, Math.PI * 2);
-          pCtx.fill();
-          pCtx.restore();
-        }
-      }
-      if (browBld > 0.05) {
-        this._drawSkinFissure(
-          pCtx,
-          ex + sgn * eyeDist * 0.14,
-          ey - eyeDist * 0.24,
-          ex + sgn * eyeDist * 0.37,
-          ey - eyeDist * 0.18,
-          browBld,
-          side === 'left' ? 1.7 : 4.1
-        );
-        this._drawBloodTrickle(
-          pCtx,
-          ex + sgn * eyeDist * 0.29,
-          ey - eyeDist * 0.19,
-          eyeDist * (0.28 + browBld * 0.56),
-          2.1,
-          side === 'left' ? 2.1 : 4.3
-        );
-      }
-    }
-
-    // 4. Forehead abrasion & vertical trickle
-    if (inj.forehead > 0.05) {
-      const fx = px(lm.nose) + eyeDist * 0.09;
-      const fy = (py(lm.le) + py(lm.re)) * 0.5 - eyeDist * 0.60;
-      this._drawOrganicBruise(pCtx, fx, fy, eyeDist * 0.38, eyeDist * 0.24, -0.1, inj.forehead * 0.52, '136, 38, 48', 'multiply');
-      if (inj.foreheadBlood > 0.05) {
-        this._drawSkinFissure(pCtx, fx - 10, fy - 2, fx + 9, fy + 4, inj.foreheadBlood * 0.9, 6.2);
-        this._drawBloodTrickle(pCtx, fx - 3, fy + 4, eyeDist * (0.20 + inj.foreheadBlood * 0.36), 1.9, 1.3);
-      }
-    }
-
-    // 5. Realistic nose bruise & nostril-to-philtrum nosebleed
-    if (inj.nose > 0.05) {
-      this._drawOrganicBruise(pCtx, px(lm.nose), py(lm.nose) - eyeDist * 0.05, eyeDist * 0.24, eyeDist * 0.28, 0, inj.nose * 0.60, '138, 32, 44', 'multiply');
-    }
-    if (inj.noseBlood > 0.05) {
-      const nx = px(lm.nose);
-      const ny = py(lm.nose) + eyeDist * 0.06;
-      this._drawBloodTrickle(pCtx, nx + eyeDist * 0.09, ny, eyeDist * (0.19 + inj.noseBlood * 0.44), 2.5, 0.8);
-      if (inj.noseBlood > 0.34) {
-        this._drawBloodTrickle(pCtx, nx - eyeDist * 0.08, ny + 1, eyeDist * (0.11 + (inj.noseBlood - 0.3) * 0.34), 1.9, 3.1);
-      }
-    }
-
-    // 6. Split lower lip fissure & chin blood trickle
-    if (inj.mouth > 0.05) {
-      const mx = (px(lm.ml) + px(lm.mr)) * 0.5;
-      const my = (py(lm.ml) + py(lm.mr)) * 0.5;
-      this._drawOrganicBruise(pCtx, mx + eyeDist * 0.09, my + eyeDist * 0.05, eyeDist * 0.30, eyeDist * 0.18, 0.08, inj.mouth * 0.56, '112, 20, 34', 'multiply');
-      if (inj.mouthBlood > 0.05) {
-        this._drawSkinFissure(pCtx, mx + eyeDist * 0.07, my + eyeDist * 0.03, mx + eyeDist * 0.17, my + eyeDist * 0.11, inj.mouthBlood, 8.4);
-        this._drawBloodTrickle(pCtx, mx + eyeDist * 0.12, my + eyeDist * 0.09, eyeDist * (0.17 + inj.mouthBlood * 0.46), 2.2, 5.1);
-      }
-    }
-
-    // 7. Diluted pink water-blood streaks after splashing water on active wounds
-    for (const ps of this.pinkStreaks) {
-      const a = (1 - ps.age / ps.life) * 0.36;
-      pCtx.save();
-      pCtx.globalCompositeOperation = 'source-atop';
-      const sx = ps.u * pw;
-      const sy = ps.v * ph;
-      const len = ps.len * ph * Math.min(1, ps.age * 2.5 + 0.25);
-      pCtx.strokeStyle = `rgba(182, 56, 70, ${a})`;
-      pCtx.lineWidth = 3.2;
-      pCtx.lineCap = 'round';
-      pCtx.beginPath();
-      pCtx.moveTo(sx, sy);
-      pCtx.lineTo(sx + Math.sin(ps.u * 19) * 3, sy + len);
-      pCtx.stroke();
-      pCtx.restore();
-    }
-
-    // 8. Active running blood drops + thin fading trails
-    for (const bd of this.bloodDrops) {
-      const fadeA = clamp((1 - bd.age / bd.life) * 1.6, 0, 1);
-      const sx = bd.u * pw;
-      const sy = bd.startV * ph;
-      const cy = bd.v * ph;
-      if (cy > sy + 2) {
+    // 4) Real AI-inpainted Missile Soot face layer
+    if (this.sootLevel > 0.01) {
+      const lCtx = this.lCtx;
+      lCtx.clearRect(0, 0, pw, ph);
+      if (this._drawCrossFaded(lCtx, this.soot, null, pw, ph, alpha)) {
         pCtx.save();
+        pCtx.globalAlpha = clamp(this.sootLevel, 0, 1);
         pCtx.globalCompositeOperation = 'source-atop';
-        pCtx.strokeStyle = `rgba(112, 9, 19, ${0.65 * fadeA})`;
-        pCtx.lineWidth = bd.r * pw * 0.9;
-        pCtx.lineCap = 'round';
-        pCtx.beginPath();
-        pCtx.moveTo(sx, sy);
-        pCtx.lineTo(sx, cy);
-        pCtx.stroke();
-
-        pCtx.fillStyle = `rgba(82, 4, 11, ${0.94 * fadeA})`;
-        pCtx.beginPath();
-        pCtx.ellipse(sx, cy, bd.r * pw * 0.85, bd.r * pw * 1.18, 0, 0, Math.PI * 2);
-        pCtx.fill();
-
-        pCtx.fillStyle = `rgba(255, 224, 224, ${0.62 * fadeA})`;
-        pCtx.beginPath();
-        pCtx.arc(sx - bd.r * pw * 0.25, cy - bd.r * pw * 0.3, bd.r * pw * 0.26, 0, Math.PI * 2);
-        pCtx.fill();
+        pCtx.drawImage(this.layerCanvas, 0, 0);
         pCtx.restore();
       }
     }
 
-    // 9. Woven fabric band-aids locked to nose/cheek landmarks after heal
+    // 5) Real photorealistic crushed tomato splats (warping 1:1 with the 2.5D soft-mesh!)
+    if (this.fxTomato && this.tomatoMarks.length > 0) {
+      pCtx.save();
+      pCtx.globalCompositeOperation = 'source-atop';
+      for (const tm of this.tomatoMarks) {
+        const size = tm.scale * pw;
+        const cx = tm.u * pw;
+        const cy = (tm.v + tm.drip) * ph;
+        pCtx.save();
+        pCtx.translate(cx, cy);
+        pCtx.rotate(tm.rot);
+        pCtx.drawImage(this.fxTomato, -size * 0.5, -size * 0.5, size, size);
+        pCtx.restore();
+      }
+      pCtx.restore();
+    }
+
+    // 6) Woven fabric band-aids locked to nose/cheek landmarks after heal
+    const eyeDist = Math.max(0.08, Math.hypot(lm.re[0] - lm.le[0], lm.re[1] - lm.le[1])) * pw;
     for (const ba of this.bandaids) {
       if (ba.anchor === 'nose') {
-        this._drawBandAid(pCtx, px(lm.nose), py(lm.nose) - eyeDist * 0.08, ba.rot, eyeDist * 0.56, eyeDist * 0.19);
+        this._drawBandAid(pCtx, lm.nose[0] * pw, lm.nose[1] * ph - eyeDist * 0.08, ba.rot, eyeDist * 0.56, eyeDist * 0.19);
       } else if (ba.anchor === 'leftCheek') {
-        this._drawBandAid(pCtx, px(lm.le) - eyeDist * 0.22, py(lm.nose) + eyeDist * 0.14, ba.rot, eyeDist * 0.50 * ba.scale, eyeDist * 0.18 * ba.scale);
+        this._drawBandAid(pCtx, lm.le[0] * pw - eyeDist * 0.22, lm.nose[1] * ph + eyeDist * 0.14, ba.rot, eyeDist * 0.50 * ba.scale, eyeDist * 0.18 * ba.scale);
       } else {
-        this._drawBandAid(pCtx, px(lm.re) + eyeDist * 0.22, py(lm.nose) + eyeDist * 0.14, -ba.rot, eyeDist * 0.50 * ba.scale, eyeDist * 0.18 * ba.scale);
+        this._drawBandAid(pCtx, lm.re[0] * pw + eyeDist * 0.22, lm.nose[1] * ph + eyeDist * 0.14, -ba.rot, eyeDist * 0.50 * ba.scale, eyeDist * 0.18 * ba.scale);
       }
     }
 
-    // Clean silhouette clip so multiply bruises never bleed outside hair/shirt alpha
+    // Clean silhouette clip to active frame alpha
     pCtx.globalCompositeOperation = 'destination-in';
     pCtx.globalAlpha = 1;
     pCtx.drawImage(imgCurr, 0, 0, pw, ph);
@@ -1793,7 +1596,6 @@ export class AhmetGame {
         this._drawTexturedTriangle(ctx, img, sx1, sy0, sx1, sy1, sx0, sy1, x10, y10, x11, y11, x01, y01);
       }
     }
-
     ctx.restore();
   }
 
@@ -1856,10 +1658,14 @@ export class AhmetGame {
 
     if (this.heavyHitTimer > 0) {
       this.heavyHitTimer -= dt;
-      if (this.heavyHitTimer <= 0) {
-        this.overlay.classList.remove('is-heavy-hit');
-      }
+      if (this.heavyHitTimer <= 0) this.overlay.classList.remove('is-heavy-hit');
     }
+
+    if (this.blastTimer > 0) {
+      this.blastTimer -= dt;
+      if (this.blastTimer <= 0) this.overlay.classList.remove('is-blast');
+    }
+    this.blastFlash = Math.max(0, this.blastFlash - dt * 2.8);
 
     if (this.comboTimer > 0) {
       this.comboTimer -= dt;
@@ -1871,9 +1677,33 @@ export class AhmetGame {
 
     if (this.speechTimer > 0) {
       this.speechTimer -= dt;
-      if (this.speechTimer <= 0) {
-        this.speechEl.classList.remove('is-visible');
+      if (this.speechTimer <= 0) this.speechEl.classList.remove('is-visible');
+    }
+
+    // Gentle rising wispy smoke curls from Ahmet's head after missile hit!
+    if (this.sootLevel > 0.15 && this.spritesReady) {
+      this.headSmokeTimer -= dt;
+      if (this.headSmokeTimer <= 0) {
+        this.headSmokeTimer = 0.22 + Math.random() * 0.22;
+        const hp = this._uvToScreen(0.36 + Math.random() * 0.28, 0.20 + Math.random() * 0.12);
+        this.smokePuffs.push({
+          x: hp.x,
+          y: hp.y,
+          vx: (Math.random() - 0.5) * 18,
+          vy: -(28 + Math.random() * 24),
+          r: 10 + Math.random() * 10,
+          vr: 14,
+          color: '220, 220, 226',
+          alpha: 0.28 * this.sootLevel,
+          age: 0,
+          life: 1.4 + Math.random() * 0.6,
+        });
       }
+    }
+
+    // Slow natural wet slide for tomato splats
+    for (const tm of this.tomatoMarks) {
+      tm.drip = Math.min(0.08, tm.drip + dt * 0.008);
     }
 
     // Dynamic HP-aware living idle & animation sequencer
@@ -1928,33 +1758,7 @@ export class AhmetGame {
 
     this.wetLevel = Math.max(0, this.wetLevel - dt * 0.08);
 
-    // Update FX timers
-    for (let i = this.blushMarks.length - 1; i >= 0; i--) {
-      this.blushMarks[i].age += dt;
-      if (this.blushMarks[i].age >= this.blushMarks[i].life) {
-        this.blushMarks.splice(i, 1);
-      }
-    }
-
-    for (let i = this.pinkStreaks.length - 1; i >= 0; i--) {
-      this.pinkStreaks[i].age += dt;
-      if (this.pinkStreaks[i].age >= this.pinkStreaks[i].life) {
-        this.pinkStreaks.splice(i, 1);
-      }
-    }
-
-    for (let i = this.bloodDrops.length - 1; i >= 0; i--) {
-      const bd = this.bloodDrops[i];
-      bd.age += dt;
-      if (bd.v - bd.startV < bd.maxTrail) {
-        bd.v += bd.speed * dt;
-      }
-      if (bd.age >= bd.life || bd.v > 0.92) {
-        this.bloodDrops.splice(i, 1);
-      }
-    }
-
-    // Whole-body recoil springs + subtle HP-aware breathing
+    // Whole-body recoil springs + subtle breathing
     const breathAmp = this.hp < 40 ? 0.012 : 0.004;
     const breath = Math.sin(this.time * (this.hp < 40 ? 4.3 : 1.9)) * breathAmp;
     this.recoilVx += (-98 * this.recoilX - 11.5 * this.recoilVx) * dt;
@@ -1993,7 +1797,6 @@ export class AhmetGame {
       vt.dy += vt.vy * dt;
     }
 
-    // Clear & apply screen shake
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.width, this.height);
     const sx = (Math.random() - 0.5) * this.shakeMag;
@@ -2002,14 +1805,7 @@ export class AhmetGame {
     ctx.translate(sx, sy);
 
     // Soft pedestal glow
-    const glow = ctx.createRadialGradient(
-      this.cx,
-      this.cy,
-      this.drawW * 0.1,
-      this.cx,
-      this.cy,
-      this.drawW * 0.85
-    );
+    const glow = ctx.createRadialGradient(this.cx, this.cy, this.drawW * 0.1, this.cx, this.cy, this.drawW * 0.85);
     glow.addColorStop(0, 'rgba(255, 214, 190, 0.18)');
     glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = glow;
@@ -2017,25 +1813,33 @@ export class AhmetGame {
     ctx.arc(this.cx, this.cy, this.drawW * 0.85, 0, Math.PI * 2);
     ctx.fill();
 
-    // Composite frame cross-fade + organic source-atop injuries, then deform via soft-mesh
+    // Composite clean + real AI dmg1/dmg2/soot + real smashed tomato + band-aids
     if (this.spritesReady) {
       this._composePortrait();
       this._drawMeshSprite(ctx, this.portraitCanvas);
     }
 
-    // Tomato splatter marks
-    for (const tm of this.tomatoMarks) {
-      tm.drip = Math.min(0.18, tm.drip + dt * 0.02);
-      const pt = this._uvToScreen(tm.u, tm.v);
-      const rad = tm.r * this.drawW;
+    // Pulsing red target reticle when a missile is inbound!
+    const inboundMissile = this.projectiles.find((p) => p.type === 'missile' && p.phase === 'fly');
+    if (inboundMissile) {
+      const pulse = 1 + Math.sin(this.time * 28) * 0.12;
+      const rad = 46 * pulse;
       ctx.save();
-      ctx.fillStyle = 'rgba(198, 36, 44, 0.84)';
+      ctx.translate(inboundMissile.tx, inboundMissile.ty);
+      ctx.strokeStyle = 'rgba(255, 72, 56, 0.9)';
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, rad, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.arc(0, 0, rad, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.beginPath();
-      ctx.roundRect(pt.x - rad * 0.25, pt.y, rad * 0.5, tm.drip * this.drawH, rad * 0.25);
-      ctx.fill();
+      ctx.arc(0, 0, rad * 0.45, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-rad - 10, 0); ctx.lineTo(-rad * 0.55, 0);
+      ctx.moveTo(rad * 0.55, 0); ctx.lineTo(rad + 10, 0);
+      ctx.moveTo(0, -rad - 10); ctx.lineTo(0, -rad * 0.55);
+      ctx.moveTo(0, rad * 0.55); ctx.lineTo(0, rad + 10);
+      ctx.stroke();
       ctx.restore();
     }
 
@@ -2097,6 +1901,24 @@ export class AhmetGame {
       }
     }
 
+    // Expanding fiery shockwave rings
+    for (let i = this.blastRings.length - 1; i >= 0; i--) {
+      const br = this.blastRings[i];
+      br.age += dt;
+      if (br.age >= br.life) {
+        this.blastRings.splice(i, 1);
+        continue;
+      }
+      const t = easeOutCubic(br.age / br.life);
+      ctx.save();
+      ctx.strokeStyle = `rgba(${br.color}, ${(1 - t) * 0.92})`;
+      ctx.lineWidth = Math.max(1.5, br.lw * (1 - t));
+      ctx.beginPath();
+      ctx.arc(br.x, br.y, lerp(br.r, br.maxR, t), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Curved impact swipe arcs
     for (let i = this.impactArcs.length - 1; i >= 0; i--) {
       const ar = this.impactArcs[i];
@@ -2141,26 +1963,77 @@ export class AhmetGame {
       }
     }
 
-    // Throwable projectiles
+    // Smoke puffs (missile trail, blast mushroom cloud, steam & head wisps)
+    for (let i = this.smokePuffs.length - 1; i >= 0; i--) {
+      const sp = this.smokePuffs[i];
+      sp.age += dt;
+      if (sp.age >= sp.life) {
+        this.smokePuffs.splice(i, 1);
+        continue;
+      }
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.r += sp.vr * dt;
+      const t = sp.age / sp.life;
+      ctx.save();
+      ctx.fillStyle = `rgba(${sp.color}, ${sp.alpha * (1 - t)})`;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Throwable projectiles (including angled smoking 🚀 missile!)
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const pr = this.projectiles[i];
       if (pr.phase === 'fly') {
+        pr.prevX = pr.x;
+        pr.prevY = pr.y;
         pr.t += dt / pr.dur;
         if (pr.t >= 1) {
           this._onProjectileHit(pr);
+          if (pr.type === 'tomato' || pr.type === 'pillow' || pr.type === 'missile') {
+            this.projectiles.splice(i, 1);
+            continue;
+          }
           pr.phase = 'bounce';
           pr.x = pr.tx;
           pr.y = pr.ty;
           pr.vx = 180 + Math.random() * 110;
           pr.vy = -210;
-          if (pr.type === 'tomato' || pr.type === 'pillow') {
-            this.projectiles.splice(i, 1);
-            continue;
-          }
         } else {
+          const arcH = pr.type === 'missile' ? 160 : 120;
           pr.x = lerp(pr.sx, pr.tx, pr.t);
-          pr.y = lerp(pr.sy, pr.ty, pr.t) - Math.sin(pr.t * Math.PI) * 120;
-          pr.rot += pr.spin * dt;
+          pr.y = lerp(pr.sy, pr.ty, pr.t) - Math.sin(pr.t * Math.PI) * arcH;
+          if (pr.type === 'missile') {
+            // Orient rocket emoji nose along flight vector (+Math.PI/4 because 🚀 points top-right)
+            pr.rot = Math.atan2(pr.y - pr.prevY, pr.x - pr.prevX) + Math.PI * 0.25;
+            // Billowing smoke trail + orange exhaust sparks
+            this.smokePuffs.push({
+              x: pr.x,
+              y: pr.y,
+              vx: (Math.random() - 0.5) * 24,
+              vy: (Math.random() - 0.5) * 24,
+              r: 9 + Math.random() * 7,
+              vr: 22,
+              color: '235, 232, 228',
+              alpha: 0.75,
+              age: 0,
+              life: 0.55 + Math.random() * 0.25,
+            });
+            this.particles.push({
+              x: pr.x,
+              y: pr.y,
+              vx: (Math.random() - 0.5) * 90,
+              vy: (Math.random() - 0.5) * 90,
+              size: 4 + Math.random() * 4,
+              color: Math.random() > 0.4 ? '#ffba08' : '#f48c06',
+              age: 0,
+              life: 0.18 + Math.random() * 0.1,
+            });
+          } else {
+            pr.rot += pr.spin * dt;
+          }
         }
       } else {
         pr.vy += 680 * dt;
@@ -2182,7 +2055,7 @@ export class AhmetGame {
       ctx.restore();
     }
 
-    // Sparks / splash particles
+    // Sparks / splash / fireball particles
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.age += dt;
@@ -2198,26 +2071,6 @@ export class AhmetGame {
       ctx.fillStyle = p.color;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // Micro blood mist spray
-    for (let i = this.bloodParticles.length - 1; i >= 0; i--) {
-      const bp = this.bloodParticles[i];
-      bp.age += dt;
-      if (bp.age >= bp.life) {
-        this.bloodParticles.splice(i, 1);
-        continue;
-      }
-      bp.vy += 560 * dt;
-      bp.x += bp.vx * dt;
-      bp.y += bp.vy * dt;
-      ctx.save();
-      ctx.globalAlpha = (1 - bp.age / bp.life) * 0.92;
-      ctx.fillStyle = bp.color;
-      ctx.beginPath();
-      ctx.arc(bp.x, bp.y, bp.size, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -2268,7 +2121,7 @@ export class AhmetGame {
         continue;
       }
       const t = c.age / c.life;
-      const sc = 0.75 + Math.sin(t * Math.PI) * 0.5;
+      const sc = 0.75 + Math.sin(t * Math.PI) * 0.55;
       ctx.save();
       ctx.translate(c.x, c.y);
       ctx.rotate(c.rot);
@@ -2280,8 +2133,16 @@ export class AhmetGame {
       ctx.strokeStyle = '#3d1022';
       ctx.lineWidth = 6;
       ctx.strokeText(c.word, 0, 0);
-      ctx.fillStyle = '#ffe59c';
+      ctx.fillStyle = c.word.includes('KABOOM') ? '#ffcf5c' : '#ffe59c';
       ctx.fillText(c.word, 0, 0);
+      ctx.restore();
+    }
+
+    // White-amber flashbang bloom on missile detonation
+    if (this.blastFlash > 0.01) {
+      ctx.save();
+      ctx.fillStyle = `rgba(255, 224, 162, ${this.blastFlash * 0.65})`;
+      ctx.fillRect(-40, -40, this.width + 80, this.height + 80);
       ctx.restore();
     }
 
