@@ -4,7 +4,7 @@
 // Voice recording slots are intentionally left empty so the user can drop in
 // their own short clips later (no synthetic game SFX per request).
 
-const VOICE_VER = 'v=22';
+const VOICE_VER = 'v=23';
 const vUrl = (file) => `./assets/ahmet/voices/${file}?${VOICE_VER}`;
 
 export const VOICE_CLIPS = {
@@ -146,11 +146,11 @@ const ANIMS = {
   ],
   hiiLeft: [
     { frame: 'look-left', hold: 480, fade: 145 },
-    { frame: 'idle', hold: 0, fade: 175 },
+    { frame: 'idle', hold: 0, fade: 175, onEnter: 'hii' },
   ],
   hiiRight: [
     { frame: 'look-right', hold: 480, fade: 145 },
-    { frame: 'idle', hold: 0, fade: 175 },
+    { frame: 'idle', hold: 0, fade: 175, onEnter: 'hii' },
   ],
   smirk: [
     { frame: 'smirk', hold: 920, fade: 210 },
@@ -275,7 +275,7 @@ const QUOTES = {
     { text: 'Oha böyle oluyo muydu', audio: vUrl('toothfix_01.mp3') },
     { text: 'Elin de hafifmiş dentist civanım', audio: vUrl('toothfix_02.mp3') },
     { text: 'Eline sağlık ustam', audio: vUrl('toothfix_03.mp3') },
-    { text: 'Oturmadı bidaa tak', audio: vUrl('toothfix_04.mp3') },
+    { text: 'Oturmadı bidaa tak', audio: vUrl('toothfix_04.mp3'), rejectTooth: true },
     { text: 'Çok iyi oldu ya hepsini baştan taksana', audio: vUrl('toothfix_05.mp3') },
     { text: 'Az bali sür de düşmesin', audio: vUrl('toothfix_06.mp3') },
   ],
@@ -1579,6 +1579,57 @@ export class AhmetGame {
   }
 
   _reattachTooth(ft) {
+    const entry = this._pickFromPool(QUOTES.toothFixed);
+    const mPt = this._getMouthScreenPos();
+
+    if (entry && entry.rejectTooth) {
+      if (this.dragTooth === ft) {
+        this.dragTooth = null;
+      }
+      ft.pointerId = null;
+      ft.dragMoved = false;
+      const sDir = Math.random() > 0.5 ? 1 : -1;
+      ft.x = mPt.x;
+      ft.y = mPt.y + 4;
+      ft.vx = sDir * (95 + Math.random() * 75);
+      ft.vy = -(185 + Math.random() * 65);
+      ft.rot = (Math.random() - 0.5) * 0.6;
+      ft.vrot = sDir * (9 + Math.random() * 5);
+      ft.bounces = 0;
+      ft.age = 0;
+      ft.state = 'fly';
+
+      for (let i = 0; i < 6; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = 48 + Math.random() * 90;
+        this.particles.push({
+          x: mPt.x,
+          y: mPt.y,
+          vx: Math.cos(a) * spd + sDir * 22,
+          vy: Math.sin(a) * spd - 35,
+          size: 2.0 + Math.random() * 2.0,
+          color: i % 2 === 0 ? '#fffdf5' : '#e8dcc8',
+          age: 0,
+          life: 0.36 + Math.random() * 0.18,
+        });
+      }
+      this.comicPops.push({
+        x: mPt.x + sDir * 18,
+        y: mPt.y - 22,
+        word: 'PÖT! 🦷',
+        rot: sDir * 0.14,
+        age: 0,
+        life: 0.58,
+      });
+      this.recoilVy += 32;
+      this.recoilVx += sDir * 24;
+      if (!this.ko) {
+        this._playAnim('annoyed', true);
+      }
+      this._sayEntry(entry, true);
+      return;
+    }
+
     const idx = this.flyingTeeth.indexOf(ft);
     if (idx !== -1) {
       this.flyingTeeth.splice(idx, 1);
@@ -1591,7 +1642,6 @@ export class AhmetGame {
       this.toothBroken = false;
       this.mouthHits = 0;
     }
-    const mPt = this._getMouthScreenPos();
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
       const spd = 70 + Math.random() * 140;
@@ -1622,9 +1672,9 @@ export class AhmetGame {
       this.hp = clamp(this.hp + 6, 0, 100);
       this._updateHud();
       this._playAnim('relief', true);
-      this._sayPool(QUOTES.toothFixed, true);
-    } else {
-      this._sayPool(QUOTES.toothFixed, true);
+    }
+    if (entry) {
+      this._sayEntry(entry, true);
     }
   }
 
@@ -1636,7 +1686,6 @@ export class AhmetGame {
     this._playAnim(goRight ? 'hiiRight' : 'hiiLeft', true);
     this.recoilVx += goRight ? 28 : -28;
     this.recoilVrot += goRight ? 0.42 : -0.42;
-    this._sayEntry(HII_QUOTE, true);
   }
 
   launchWater() {
@@ -2512,6 +2561,10 @@ export class AhmetGame {
           const st = this.animQueue[this.animIdx];
           this.animStepTimer = st.hold / 1000;
           this._transitionTo(st.frame, st.fade);
+          if (st.onEnter === 'hii') {
+            this.recoilVy -= 14;
+            this._sayEntry(HII_QUOTE, true);
+          }
         } else {
           this.animQueue = [];
         }
