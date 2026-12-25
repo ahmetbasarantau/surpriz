@@ -174,10 +174,25 @@ export class MusicBoxAudio {
     this._ensureCtx();
     this._connectAnalyser();
     if (this.audioEl) {
-      try {
-        this.audioEl.volume = 0.06;
-      } catch {
-        // iOS read-only volume
+      if (this.musicGain && this.ctx) {
+        try {
+          this.audioEl.volume = 1.0;
+        } catch {
+          // iOS read-only volume
+        }
+        try {
+          const now = this.ctx.currentTime;
+          this.musicGain.gain.cancelScheduledValues(now);
+          this.musicGain.gain.setValueAtTime(0.06, now);
+        } catch {
+          // Ignore
+        }
+      } else {
+        try {
+          this.audioEl.volume = 0.06;
+        } catch {
+          // iOS read-only volume
+        }
       }
       const p = this.audioEl.play();
       if (p && typeof p.catch === 'function') {
@@ -185,7 +200,7 @@ export class MusicBoxAudio {
           this.enabled = false;
         });
       }
-      this._fadeVolume(0.88, 1400);
+      this._fadeVolume(this._targetVolume(), 1400);
     }
   }
 
@@ -196,16 +211,31 @@ export class MusicBoxAudio {
     if (this.enabled) {
       this._ensureCtx();
       this._connectAnalyser();
-      try {
-        this.audioEl.volume = 0.08;
-      } catch {
-        // iOS read-only volume
+      if (this.musicGain && this.ctx) {
+        try {
+          this.audioEl.volume = 1.0;
+        } catch {
+          // iOS read-only volume
+        }
+        try {
+          const now = this.ctx.currentTime;
+          this.musicGain.gain.cancelScheduledValues(now);
+          this.musicGain.gain.setValueAtTime(0.08, now);
+        } catch {
+          // Ignore
+        }
+      } else {
+        try {
+          this.audioEl.volume = 0.08;
+        } catch {
+          // iOS read-only volume
+        }
       }
       const p = this.audioEl.play();
       if (p && typeof p.catch === 'function') {
         p.catch(() => {});
       }
-      this._fadeVolume(0.88, 650);
+      this._fadeVolume(this._targetVolume(), 650);
     } else {
       // Snappy pause for iOS Safari where volume fade is read-only
       this._fadeVolume(0, 140);
