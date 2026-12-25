@@ -4,7 +4,7 @@
 // Voice recording slots are intentionally left empty so the user can drop in
 // their own short clips later (no synthetic game SFX per request).
 
-const VOICE_VER = 'v=23';
+const VOICE_VER = 'v=26';
 const vUrl = (file) => `./assets/ahmet/voices/${file}?${VOICE_VER}`;
 
 export const VOICE_CLIPS = {
