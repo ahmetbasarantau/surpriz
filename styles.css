@@ -120,7 +120,10 @@ button {
   font-family: var(--font-serif);
   font-style: italic;
   font-weight: 600;
-  font-size: clamp(2.2rem, 6.4vw, 3.15rem);
+  font-size: clamp(1.85rem, 6.2vw, 3.05rem);
+  line-height: 1.18;
+  padding: 0 16px;
+  text-wrap: balance;
   letter-spacing: 0.01em;
   color: #fceee2;
   text-shadow: 0 3px 26px rgba(255, 198, 166, 0.4),
