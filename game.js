@@ -4,15 +4,19 @@
 // Voice recording slots are intentionally left empty so the user can drop in
 // their own short clips later (no synthetic game SFX per request).
 
+const VOICE_VER = 'v=21';
+const vUrl = (file) => `./assets/ahmet/voices/${file}?${VOICE_VER}`;
+
 export const VOICE_CLIPS = {
-  slap: [], // e.g. ["./assets/ahmet/voices/slap-1.mp3"]
-  water: [],
-  throw: [],
-  pinch: [],
-  heal: [],
-  ko: [],
-  missile: [],
-  hii: [],
+  open: [vUrl('open_01.mp3')],
+  hii: [vUrl('hii_01.mp3')],
+  slap: [1, 2, 3, 4, 5].map((i) => vUrl(`slap_0${i}.mp3`)),
+  water: [1, 2, 3, 4].map((i) => vUrl(`water_0${i}.mp3`)),
+  throw: [1, 2, 3].map((i) => vUrl(`slipper_0${i}.mp3`)),
+  pinch: [1, 2, 3, 4].map((i) => vUrl(`pinch_0${i}.mp3`)),
+  heal: [1, 2, 3, 4, 5].map((i) => vUrl(`heal_0${i}.mp3`)),
+  ko: [1, 2, 3].map((i) => vUrl(`ko_0${i}.mp3`)),
+  missile: [1, 2, 3].map((i) => vUrl(`missile_0${i}.mp3`)),
 };
 
 const CORE_FRAMES = [
@@ -179,113 +183,116 @@ const KO_LOOP = [
   { frame: 'ko-2', hold: 1150, fade: 520 },
 ];
 
+const OPENING_QUOTE = { text: 'Vur, kır, parçala hatunum', audio: vUrl('open_01.mp3') };
+const HII_QUOTE = { text: 'Hıı?', audio: vUrl('hii_01.mp3') };
+
 const QUOTES = {
   slap: [
-    'Dur len yavaş',
-    'Naptım yaaa',
-    'Daha sert vuramıyon mu',
-    'Böyle ölmem füze at',
-    'Senin pamuk ellerin acıtmaz ki',
+    { text: 'Dur len yavaş', audio: vUrl('slap_01.mp3') },
+    { text: 'Naptım yaaa', audio: vUrl('slap_02.mp3') },
+    { text: 'Daha sert vuramıyon mu len', audio: vUrl('slap_03.mp3') },
+    { text: 'Böyle ölmem füze at füze', audio: vUrl('slap_04.mp3') },
+    { text: 'Senin pamuk ellerin acıtmaz ki', audio: vUrl('slap_05.mp3') },
   ],
   nose: [
-    'Al kırdın kırdıııın',
-    'Ben burnunu öpüyom sen burnumu kırıyon',
-    'Kanıyo kanıyoo sarsana',
+    { text: 'Al kırdın kırdıııın', audio: vUrl('nose_01.mp3') },
+    { text: 'Ya ben burnunu öpüyom sen burnumu kırıyon', audio: vUrl('nose_02.mp3') },
+    { text: 'Kanıyo kanıyoo sarsana', audio: vUrl('nose_03.mp3') },
   ],
   eye: [
-    'Miyop +5 oldum',
-    'İstersen oy gözlerimi, seni göremeyeceğime yanarım',
-    'Gözlüğümü de değiştircen dimi',
+    { text: 'Miyop +5 oldum', audio: vUrl('eye_01.mp3') },
+    { text: 'İstersen oy gözlerimi, seni göremeyeceğime yanarım', audio: vUrl('eye_02.mp3') },
+    { text: 'Gözlüğümü de değiştirecez dimi', audio: vUrl('eye_03.mp3') },
   ],
   chin: [
-    'Kırdın kemiciklerimi',
-    'Çeğeme vu ma kouşamam',
-    'Acımadı kiii acımadı kiii',
+    { text: 'Kırdın kemiciklerimi', audio: vUrl('chin_01.mp3') },
+    { text: 'Çeğeme vu ma kouşamam', audio: vUrl('chin_02.mp3') },
+    { text: 'Acımadı kiii acımadı kiii', audio: vUrl('chin_03.mp3') },
   ],
   beg: [
-    'Osursan ölcem yapma canım azzz',
-    'Kollarında ölüyorum o bana yeter',
-    'Ah şu ekrandan çıkabilsem de her yumruğa bi öpücük kondursam',
+    { text: 'Osursan ölcem yapma canım azzz', audio: vUrl('beg_01.mp3') },
+    { text: 'Kollarında ölüyorum ya o bana yeter', audio: vUrl('beg_02.mp3') },
+    { text: 'Ah şu ekrandan çıksam da her yumruğa bi öpücük kondursam', audio: vUrl('beg_03.mp3') },
   ],
   combo: [
-    'Yavaş gaç tane vuruyonn',
-    'Ahmoşcana vurma',
-    'Böyle adam dövmeyi nerde öğrendin meloşko minnoşko',
+    { text: 'Yavaş gaç tane vuruyonn', audio: vUrl('combo_01.mp3') },
+    { text: 'Ahmoşcana vurma', audio: vUrl('combo_02.mp3') },
+    { text: 'Böyle adam dövmeyi nerden öğrendin meloşko minnoşko', audio: vUrl('combo_03.mp3') },
   ],
   water: [
-    'Tükürdün mü senn',
-    'Hadi gel duşa 😉',
-    'Beni yıka!',
-    'Islandım 🥵🫠',
+    { text: 'Tükürdün mü lan naptın', audio: vUrl('water_01.mp3') },
+    { text: 'Hadi gel duşa 😉', audio: vUrl('water_02.mp3') },
+    { text: 'Beni yıka!', audio: vUrl('water_03.mp3') },
+    { text: 'Islandım ayol 🥵🫠', audio: vUrl('water_04.mp3') },
   ],
   slipper: [
-    'Abaovv o ne gızzz devetabanı gibi',
-    'Şaka şakaa 37msin tini mini hanım',
-    'Tıq Tıq hanım hara vurusan bele',
+    { text: 'Abaovv o ne gızzz devetabanı gibi', audio: vUrl('slipper_01.mp3') },
+    { text: 'Şaka şakaa 37msin', audio: vUrl('slipper_02.mp3') },
+    { text: 'Tıq Tıq hanım hara vurusan bele', audio: vUrl('slipper_03.mp3') },
   ],
   pillow: [
-    'Elin kadar yumuşak değil 🥰',
-    'Acımadı kiii',
-    'Bi gelim göstercem yastık savaşını',
+    { text: 'Elin kadar yumuşak değil 🥰', audio: vUrl('pillow_01.mp3') },
+    { text: 'Acımadı kiii', audio: vUrl('pillow_02.mp3') },
+    { text: 'Bi gelim göstercem ben sana yastık savaşını', audio: vUrl('pillow_03.mp3') },
   ],
   tomato: [
-    'Salçalandıım da duuruldum',
-    'Sen yıkıcaksan att',
+    { text: 'Salçalandıım da duuruldum', audio: vUrl('tomato_01.mp3') },
+    { text: 'Eee sen yıkıcaksan att', audio: vUrl('tomato_02.mp3') },
   ],
   plush: [
-    'Kıyamadın mı hanımm',
+    { text: 'Kıyamadın mı hanımm', audio: vUrl('plush_01.mp3') },
   ],
   missile: [
-    'Oha ciddi deildim',
-    'öhöhöhöööö',
-    'Essssaaaleeeetü vessselaaamu aleykkk',
+    { text: 'Oha ciddi deildim lan', audio: vUrl('missile_01.mp3') },
+    { text: 'öhöhöhöööö', audio: vUrl('missile_02.mp3') },
+    { text: 'Essssaaaleeeetü vessselaaamu aleykkk', audio: vUrl('missile_03.mp3') },
   ],
   pinch: [
-    'Hanimiş de hanimişşş',
-    'Meloşunun tatlışı',
-    'Ay dur gıdıklanıyomm',
-    'Cimcirmeseneee',
+    { text: 'Hanimiş de hanimişşş', audio: vUrl('pinch_01.mp3') },
+    { text: 'Meloşunun tatlışı', audio: vUrl('pinch_02.mp3') },
+    { text: 'Ay dur gıdıklanıyomm', audio: vUrl('pinch_03.mp3') },
+    { text: 'Cimcirmeseneee', audio: vUrl('pinch_04.mp3') },
   ],
   heal: [
-    'Öptün geçtiii',
-    'Oh oh suyundan da',
-    'Öp öp öp dooyaamaadımmm',
-    'Aşk şarabı bu içen ölmez',
-    'Du bende öpimm',
+    { text: 'Öptün geçtiii', audio: vUrl('heal_01.mp3') },
+    { text: 'Oh oh suyundan da', audio: vUrl('heal_02.mp3') },
+    { text: 'Öp öp öp dooyaamaadımmm', audio: vUrl('heal_03.mp3') },
+    { text: 'Aşk şarabı bu içen ölmez', audio: vUrl('heal_04.mp3') },
+    { text: 'Du bende öpimm', audio: vUrl('heal_05.mp3') },
   ],
   ko: [
-    'Senin elinden ya gıkım çıkmaz',
-    'Aşk yolunda öldü yazsınlar',
-    'Beni köyümün yağmurlarında yıkasnlar',
+    { text: 'Senin elinden ya gıkım çıkmaz', audio: vUrl('ko_01.mp3') },
+    { text: 'Aşk yolunda öldü yazsınlar', audio: vUrl('ko_02.mp3') },
+    { text: 'Beni köyümün yağmurlarında yıkasınlar, yıkasınlar', audio: vUrl('ko_03.mp3') },
   ],
   tooth: [
-    'Dentist yok mu dentiiissttt lülülüüüü',
-    'İmplantı sen mi takçannnnnn',
-    'At çantana labda kullanırsın',
-    'Molar premolar nerde bal dudaklarr',
+    { text: 'Dentist yok mu dentiiissttt lülülüüüü', audio: vUrl('tooth_01.mp3') },
+    { text: 'İmplantı sen mi takçannnnnn', audio: vUrl('tooth_02.mp3') },
+    { text: 'At çantana labda kullanırsın', audio: vUrl('tooth_03.mp3') },
+    { text: 'Molar premolar nerde bal dudaklarr', audio: vUrl('tooth_04.mp3') },
   ],
   toothFixed: [
-    'Oha böyle oluyo muydu',
-    'Elin de hafifmiş dentist civanım',
-    'Eline sağlık ustam',
-    'Oturmadı bidaa tak',
-    'Çokiyi oldu hepsini söküp baştan takkk',
-    'Az bali sürüver düşmesin tekrar',
+    { text: 'Oha böyle oluyo muydu', audio: vUrl('toothfix_01.mp3') },
+    { text: 'Elin de hafifmiş dentist civanım', audio: vUrl('toothfix_02.mp3') },
+    { text: 'Eline sağlık ustam', audio: vUrl('toothfix_03.mp3') },
+    { text: 'Oturmadı bidaa tak', audio: vUrl('toothfix_04.mp3') },
+    { text: 'Çok iyi oldu ya hepsini baştan taksana', audio: vUrl('toothfix_05.mp3') },
+    { text: 'Az bali sür de düşmesin', audio: vUrl('toothfix_06.mp3') },
   ],
   pinchShake: [
-    'Koparcan koparcaann',
-    'Seviyorummm seni delicesineee',
-    'Bebekin miyimmm',
-    'Çok özledim çokkk',
+    { text: 'Koparcan koparcaann', audio: vUrl('pinchshake_01.mp3') },
+    { text: 'Seviyorummm seni delicesineee', audio: vUrl('pinchshake_02.mp3') },
+    { text: 'Bebekin miyimmm', audio: vUrl('pinchshake_03.mp3') },
+    { text: 'Çok özledim çokkk', audio: vUrl('pinchshake_04.mp3') },
   ],
   idleTaunt: [
-    'Melodikaaa',
-    'Vursana hadi yemiyo mu',
-    'Sen bana 10 kere vur ben 1 kere vurim',
+    { text: 'Melodikaaa', audio: vUrl('idle_01.mp3') },
+    { text: 'Vursana vursana yemiyo mu he', audio: vUrl('idle_02.mp3') },
+    { text: 'Sen bana 10 kere vur ben sana 1 kere vurim', audio: vUrl('idle_03.mp3') },
   ],
   chestPinch: [
-    'Mihrim yok ki hatun 🤭',
-    'Huylandım ayol',
+    { text: 'Mihrim yok ki hatun 🤭', audio: vUrl('chest_01.mp3') },
+    { text: 'Huylandım ayol', audio: vUrl('chest_02.mp3') },
   ],
 };
 
@@ -332,10 +339,22 @@ function lerpLmk(a, b, t) {
 }
 
 export class AhmetGame {
-  constructor({ overlayEl, onClose, onToggleMusic }) {
+  constructor({ overlayEl, onClose, onToggleMusic, onVoiceDuck, getAudioContext }) {
     this.overlay = overlayEl;
     this.onClose = onClose || (() => {});
     this.onToggleMusic = onToggleMusic || (() => {});
+    this.onVoiceDuck = onVoiceDuck || (() => {});
+    this.getAudioContext = getAudioContext || (() => null);
+
+    // Web Audio zero-cutoff voice engine
+    this.voiceCtx = null;
+    this.voiceCache = new Map();
+    this.voiceLoading = new Map();
+    this.activeVoice = null;
+    this.voiceDuckTimer = null;
+    this.voiceSeq = 0;
+    this.fallbackAudio = null;
+    this.lastPoolChoice = new WeakMap();
 
     this.canvas = overlayEl.querySelector('#game-canvas');
     this.ctx = this.canvas.getContext('2d');
@@ -482,17 +501,202 @@ export class AhmetGame {
     this._bindEvents();
   }
 
-  _playVoiceSlot(slot) {
-    const list = VOICE_CLIPS[slot];
-    if (!Array.isArray(list) || list.length === 0) return;
-    try {
-      const src = pickRandom(list);
-      const a = new Audio(src);
-      a.volume = 0.92;
-      a.play().catch(() => {});
-    } catch {
-      // Ignore if clip missing or blocked
+  _getVoiceCtx() {
+    const shared = this.getAudioContext();
+    if (shared) {
+      if (shared.state === 'suspended') {
+        shared.resume().catch(() => {});
+      }
+      return shared;
     }
+    if (!this.voiceCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        try {
+          this.voiceCtx = new AC();
+        } catch {
+          this.voiceCtx = null;
+        }
+      }
+    }
+    if (this.voiceCtx && this.voiceCtx.state === 'suspended') {
+      this.voiceCtx.resume().catch(() => {});
+    }
+    return this.voiceCtx;
+  }
+
+  _preloadVoice(url) {
+    if (!url || this.voiceCache.has(url)) return Promise.resolve(this.voiceCache.get(url) || null);
+    if (this.voiceLoading.has(url)) return this.voiceLoading.get(url);
+    const p = fetch(url)
+      .then((r) => (r.ok ? r.arrayBuffer() : null))
+      .then(async (ab) => {
+        if (!ab) return null;
+        const ctx = this._getVoiceCtx();
+        if (!ctx) return null;
+        const buf = await ctx.decodeAudioData(ab);
+        this.voiceCache.set(url, buf);
+        return buf;
+      })
+      .catch(() => null)
+      .finally(() => {
+        this.voiceLoading.delete(url);
+      });
+    this.voiceLoading.set(url, p);
+    return p;
+  }
+
+  _preloadAllVoices() {
+    const priority = [
+      OPENING_QUOTE.audio,
+      HII_QUOTE.audio,
+      ...QUOTES.slap.map((q) => q.audio),
+      QUOTES.heal[0].audio,
+    ];
+    priority.forEach((u) => this._preloadVoice(u));
+    // Stream remaining voice clips gently in background after 1.2s
+    setTimeout(() => {
+      if (!this.running) return;
+      for (const pool of Object.values(QUOTES)) {
+        for (const item of pool) {
+          this._preloadVoice(item.audio);
+        }
+      }
+    }, 1200);
+  }
+
+  _stopVoice() {
+    this.voiceSeq += 1;
+    if (this.voiceDuckTimer) {
+      clearTimeout(this.voiceDuckTimer);
+      this.voiceDuckTimer = null;
+    }
+    if (this.activeVoice) {
+      try {
+        this.activeVoice.onended = null;
+        this.activeVoice.stop();
+      } catch {
+        // Ignore already stopped
+      }
+      this.activeVoice = null;
+    }
+    if (this.fallbackAudio) {
+      try {
+        this.fallbackAudio.pause();
+        this.fallbackAudio.currentTime = 0;
+      } catch {
+        // Ignore
+      }
+    }
+    this.onVoiceDuck(false);
+  }
+
+  _scheduleDuckRelease(delayMs = 220) {
+    if (this.voiceDuckTimer) clearTimeout(this.voiceDuckTimer);
+    this.voiceDuckTimer = setTimeout(() => {
+      this.voiceDuckTimer = null;
+      if (!this.activeVoice) {
+        this.onVoiceDuck(false);
+      }
+    }, delayMs);
+  }
+
+  _playVoiceFile(url, textForTimer = '') {
+    if (!url) return;
+    this._stopVoice();
+    const mySeq = this.voiceSeq;
+    const ctx = this._getVoiceCtx();
+
+    const startBuffer = (buf) => {
+      if (!this.running || mySeq !== this.voiceSeq) return;
+      try {
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(1.0, ctx.currentTime);
+        src.connect(gain);
+        gain.connect(ctx.destination);
+        this.activeVoice = src;
+        this.onVoiceDuck(true);
+        // Keep speech bubble up at least for full clip duration + 0.4s
+        if (textForTimer) {
+          this.speechTimer = Math.max(this.speechTimer, buf.duration + 0.42);
+        }
+        src.onended = () => {
+          if (this.activeVoice === src) {
+            this.activeVoice = null;
+            this._scheduleDuckRelease(220);
+          }
+        };
+        src.start(0);
+      } catch {
+        this._playFallbackAudio(url, mySeq);
+      }
+    };
+
+    const cached = this.voiceCache.get(url);
+    if (ctx && cached) {
+      startBuffer(cached);
+      return;
+    }
+
+    if (ctx) {
+      this._preloadVoice(url).then((buf) => {
+        if (buf) {
+          startBuffer(buf);
+        } else if (this.running && mySeq === this.voiceSeq) {
+          this._playFallbackAudio(url, mySeq);
+        }
+      });
+      return;
+    }
+
+    this._playFallbackAudio(url, mySeq);
+  }
+
+  _playFallbackAudio(url, mySeq) {
+    if (!this.running || mySeq !== this.voiceSeq) return;
+    try {
+      if (!this.fallbackAudio) {
+        this.fallbackAudio = new Audio();
+      }
+      const a = this.fallbackAudio;
+      a.pause();
+      a.src = url;
+      a.volume = 1.0;
+      this.onVoiceDuck(true);
+      a.onended = () => this._scheduleDuckRelease(220);
+      a.play().catch(() => this._scheduleDuckRelease(80));
+    } catch {
+      this._scheduleDuckRelease(80);
+    }
+  }
+
+  _pickFromPool(pool) {
+    if (!Array.isArray(pool) || pool.length === 0) return null;
+    if (pool.length === 1) return pool[0];
+    const prev = this.lastPoolChoice.get(pool);
+    let idx = Math.floor(Math.random() * pool.length);
+    if (idx === prev) {
+      idx = (idx + 1 + Math.floor(Math.random() * (pool.length - 1))) % pool.length;
+    }
+    this.lastPoolChoice.set(pool, idx);
+    return pool[idx];
+  }
+
+  _sayEntry(entry, force = false) {
+    if (!entry) return;
+    const text = typeof entry === 'string' ? entry : entry.text;
+    const audio = typeof entry === 'string' ? null : entry.audio;
+    const shown = this._say(text, force);
+    if (shown && audio) {
+      this._playVoiceFile(audio, text);
+    }
+  }
+
+  _sayPool(pool, force = false) {
+    const entry = this._pickFromPool(pool);
+    if (entry) this._sayEntry(entry, force);
   }
 
   _loadImg(src, targetMap, key) {
@@ -592,15 +796,21 @@ export class AhmetGame {
     this._rafLoop = (ts) => this._frame(ts);
     this.rafId = requestAnimationFrame(this._rafLoop);
 
-    await this._loadSprites();
+    this._getVoiceCtx();
+    await Promise.all([
+      this._loadSprites(),
+      this._preloadVoice(OPENING_QUOTE.audio),
+    ]);
+    this._preloadAllVoices();
     if (this.hp > 0) {
       this.idleTauntTimer = 6.5 + Math.random() * 3.5;
-      this._say('Vur, kır, parçala hatunum', true);
+      this._sayEntry(OPENING_QUOTE, true);
     }
   }
 
   close() {
     this.running = false;
+    this._stopVoice();
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
@@ -765,12 +975,11 @@ export class AhmetGame {
           this.idleTauntTimer = 6.5 + Math.random() * 3.5;
           if (onChest) {
             this._transitionTo('nervous', 110);
-            this._say(pickRandom(QUOTES.chestPinch), true);
+            this._sayPool(QUOTES.chestPinch, true);
           } else {
             this._transitionTo(side === 'left' ? 'pinch-left' : 'pinch-right', 110);
-            this._say(pickRandom(QUOTES.pinch));
+            this._sayPool(QUOTES.pinch);
           }
-          this._playVoiceSlot('pinch');
         }
         return;
       }
@@ -820,13 +1029,13 @@ export class AhmetGame {
             this.pinch.chestAccum = 0;
             this._transitionTo('nervous', 120);
             this.recoilVx += (Math.random() - 0.5) * 90;
-            this._say(pickRandom(QUOTES.chestPinch), true);
+            this._sayPool(QUOTES.chestPinch, true);
           } else {
             this.pinch.chestAccum += stepDist;
             if (this.pinch.chestAccum > 105) {
               this.pinch.chestAccum = 0;
               this.recoilVx += (Math.random() - 0.5) * 85;
-              this._say(pickRandom(QUOTES.chestPinch), true);
+              this._sayPool(QUOTES.chestPinch, true);
             }
           }
           return;
@@ -837,7 +1046,7 @@ export class AhmetGame {
 
         if (this.pinch.shakeAccum > 165) {
           this.pinch.shakeAccum = 0;
-          this._say(pickRandom(QUOTES.pinchShake), true);
+          this._sayPool(QUOTES.pinchShake, true);
           const count = 2 + (Math.random() > 0.5 ? 1 : 0);
           for (let k = 0; k < count; k++) {
             this.hearts.push({
@@ -1024,7 +1233,7 @@ export class AhmetGame {
 
   _say(text, force = false) {
     const now = performance.now();
-    if (!force && now - this.lastSpeechAt < 650) return;
+    if (!force && now - this.lastSpeechAt < 650) return false;
     this.lastSpeechAt = now;
     this.speechEl.textContent = text;
     this.speechEl.hidden = false;
@@ -1032,6 +1241,7 @@ export class AhmetGame {
       this.speechEl.classList.add('is-visible');
     });
     this.speechTimer = clamp(1.8 + String(text).length * 0.045, 2.7, 4.6);
+    return true;
   }
 
   _applyDamage(amount) {
@@ -1045,8 +1255,7 @@ export class AhmetGame {
       this.recoilVy += 95;
       this.recoilVrot += 0.55;
       this.koBanner.hidden = false;
-      this._say(pickRandom(QUOTES.ko), true);
-      this._playVoiceSlot('ko');
+      this._sayPool(QUOTES.ko, true);
     } else if (this.hp > 0 && this.ko) {
       this.ko = false;
       this.koBanner.hidden = true;
@@ -1261,13 +1470,12 @@ export class AhmetGame {
 
     if (!toothKnockedNow) {
       if (this.combo >= 6 && this.combo % 4 === 0) {
-        this._say(pickRandom(QUOTES.combo), true);
+        this._sayPool(QUOTES.combo, true);
       } else {
-        this._say(pickRandom(quotePool));
+        this._sayPool(quotePool);
       }
     }
 
-    this._playVoiceSlot('slap');
     this._applyDamage(dmg);
   }
 
@@ -1322,7 +1530,7 @@ export class AhmetGame {
       age: 0,
       life: 0.62,
     });
-    this._say(pickRandom(QUOTES.tooth), true);
+    this._sayPool(QUOTES.tooth, true);
   }
 
   _startToothSnap(ft, dur = 0.30) {
@@ -1381,9 +1589,9 @@ export class AhmetGame {
       this.hp = clamp(this.hp + 6, 0, 100);
       this._updateHud();
       this._playAnim('relief', true);
-      this._say(pickRandom(QUOTES.toothFixed), true);
+      this._sayPool(QUOTES.toothFixed, true);
     } else {
-      this._say(pickRandom(QUOTES.toothFixed), true);
+      this._sayPool(QUOTES.toothFixed, true);
     }
   }
 
@@ -1395,8 +1603,7 @@ export class AhmetGame {
     this._playAnim(goRight ? 'hiiRight' : 'hiiLeft', true);
     this.recoilVx += goRight ? 28 : -28;
     this.recoilVrot += goRight ? 0.42 : -0.42;
-    this._say('Hıı?', true);
-    this._playVoiceSlot('hii');
+    this._sayEntry(HII_QUOTE, true);
   }
 
   launchWater() {
@@ -1410,7 +1617,6 @@ export class AhmetGame {
       t: 0,
       dur: 0.32,
     });
-    this._playVoiceSlot('water');
   }
 
   _onWaterHit(tx, ty) {
@@ -1443,7 +1649,7 @@ export class AhmetGame {
     this.squashX = 1.06;
     this.squashY = 0.94;
     this._playAnim('wet', true);
-    this._say(pickRandom(QUOTES.water), true);
+    this._sayPool(QUOTES.water, true);
     this._applyDamage(4);
 
     for (let i = 0; i < 30; i++) {
@@ -1504,7 +1710,6 @@ export class AhmetGame {
       prevX: this.width - 42,
       prevY: isMissile ? this.height * 0.72 : this.height * 0.56,
     });
-    this._playVoiceSlot(isMissile ? 'missile' : 'throw');
   }
 
   _detonateMissile(pr) {
@@ -1595,7 +1800,7 @@ export class AhmetGame {
     });
 
     if (!missileTooth) {
-      this._say(pickRandom(QUOTES.missile), true);
+      this._sayPool(QUOTES.missile, true);
     }
     this._applyDamage(pr.damage);
   }
@@ -1610,7 +1815,7 @@ export class AhmetGame {
     if (pr.type === 'plush') {
       this._playAnim('relief', true);
       this._applyDamage(pr.damage);
-      this._say(pickRandom(QUOTES.plush), true);
+      this._sayPool(QUOTES.plush, true);
       for (let i = 0; i < 14; i++) {
         this.hearts.push({
           x: pr.tx + (Math.random() - 0.5) * 44,
@@ -1710,7 +1915,7 @@ export class AhmetGame {
     }
 
     if (!projTooth) {
-      this._say(pickRandom(QUOTES[pr.type]), true);
+      this._sayPool(QUOTES[pr.type], true);
     }
     this._applyDamage(pr.damage);
   }
@@ -1808,8 +2013,7 @@ export class AhmetGame {
 
     this._playAnim('relief', true);
     this.recoilVy -= 60;
-    this._say(pickRandom(QUOTES.heal), true);
-    this._playVoiceSlot('heal');
+    this._sayPool(QUOTES.heal, true);
     this._updateHud();
 
     for (let i = 0; i < 18; i++) {
@@ -2299,7 +2503,7 @@ export class AhmetGame {
           if (r < 0.36) this._playAnim('hurt');
           else if (r < 0.72) {
             this._playAnim('beg');
-            if (Math.random() > 0.5) this._say(pickRandom(QUOTES.beg));
+            if (Math.random() > 0.5) this._sayPool(QUOTES.beg);
           } else {
             this._playAnim('blink');
           }
@@ -2316,7 +2520,7 @@ export class AhmetGame {
         if (this.animQueue.length === 0) {
           this._playAnim('smirk');
         }
-        this._say(pickRandom(QUOTES.idleTaunt), true);
+        this._sayPool(QUOTES.idleTaunt, true);
       }
     }
 

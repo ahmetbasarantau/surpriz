@@ -1,5 +1,5 @@
-import { BouquetCanvas } from './bouquet.js?v=20';
-import { MusicBoxAudio } from './audio.js?v=20';
+import { BouquetCanvas } from './bouquet.js?v=21';
+import { MusicBoxAudio } from './audio.js?v=21';
 
 const giftStage = document.getElementById('gift-stage');
 const giftBtn = document.getElementById('gift-btn');
@@ -532,10 +532,13 @@ audioBtn.addEventListener('click', () => {
 if (gameOpenBtn && gameOverlay) {
   gameOpenBtn.addEventListener('click', async () => {
     if (!ahmetGame) {
-      const mod = await import('./game.js?v=20');
+      const mod = await import('./game.js?v=21');
       ahmetGame = new mod.AhmetGame({
         overlayEl: gameOverlay,
         onClose: () => {
+          if (typeof audio.setVoiceDuck === 'function') {
+            audio.setVoiceDuck(false);
+          }
           if (typeof audio.setDucked === 'function') {
             audio.setDucked(false);
           }
@@ -545,6 +548,15 @@ if (gameOpenBtn && gameOverlay) {
           updateAudioUi(on);
           return on;
         },
+        onVoiceDuck: (speaking) => {
+          if (typeof audio.setVoiceDuck === 'function') {
+            audio.setVoiceDuck(speaking);
+          }
+        },
+        getAudioContext: () =>
+          typeof audio.getAudioContext === 'function'
+            ? audio.getAudioContext()
+            : null,
       });
     }
     if (typeof audio.setDucked === 'function') {

@@ -18,11 +18,18 @@ export class MusicBoxAudio {
     this.audioEl = audioEl || null;
     this.ctx = null;
     this.analyser = null;
+    this.musicGain = null;
     this.freqData = null;
     this.sourceConnected = false;
     this.smoothedEnergy = 0;
     this.enabled = false;
+    this.gameDucked = false;
+    this.voiceDucked = false;
     this.fadeTimer = null;
+  }
+
+  getAudioContext() {
+    return this._ensureCtx();
   }
 
   _ensureCtx() {
@@ -52,12 +59,16 @@ export class MusicBoxAudio {
       this.analyser.fftSize = 256;
       this.analyser.smoothingTimeConstant = 0.86;
       this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
+      this.musicGain = ctx.createGain();
+      this.musicGain.gain.setValueAtTime(0.88, ctx.currentTime);
       source.connect(this.analyser);
-      this.analyser.connect(ctx.destination);
+      this.analyser.connect(this.musicGain);
+      this.musicGain.connect(ctx.destination);
       this.sourceConnected = true;
     } catch {
       // Keep normal <audio> playback untouched if analyser wiring is unsupported
       this.analyser = null;
+      this.musicGain = null;
       this.freqData = null;
     }
   }
@@ -103,13 +114,35 @@ export class MusicBoxAudio {
       clearInterval(this.fadeTimer);
       this.fadeTimer = null;
     }
+    const clamped = Math.max(0, Math.min(1, target));
+    // Prefer Web Audio GainNode so smooth ducking works on iPhone 14 Safari too!
+    if (this.musicGain && this.ctx) {
+      const now = this.ctx.currentTime;
+      try {
+        this.musicGain.gain.cancelScheduledValues(now);
+        this.musicGain.gain.setValueAtTime(this.musicGain.gain.value, now);
+        this.musicGain.gain.linearRampToValueAtTime(
+          clamped <= 0.001 ? 0.0001 : clamped,
+          now + Math.max(0.05, durationMs / 1000)
+        );
+      } catch {
+        // Ignore
+      }
+      if (clamped <= 0.001) {
+        this.fadeTimer = setTimeout(() => {
+          this.fadeTimer = null;
+          this.audioEl.pause();
+        }, Math.max(60, durationMs));
+      }
+      return;
+    }
     const startVol = this.audioEl.volume;
     const steps = 24;
     let step = 0;
     this.fadeTimer = setInterval(() => {
       step++;
       const t = step / steps;
-      const v = startVol + (target - startVol) * t;
+      const v = startVol + (clamped - startVol) * t;
       try {
         this.audioEl.volume = Math.max(0, Math.min(1, v));
       } catch {
@@ -118,11 +151,18 @@ export class MusicBoxAudio {
       if (step >= steps) {
         clearInterval(this.fadeTimer);
         this.fadeTimer = null;
-        if (target <= 0.001) {
+        if (clamped <= 0.001) {
           this.audioEl.pause();
         }
       }
     }, Math.max(16, Math.round(durationMs / steps)));
+  }
+
+  _targetVolume() {
+    if (!this.enabled) return 0;
+    if (this.voiceDucked) return 0.13;
+    if (this.gameDucked) return 0.26;
+    return 0.88;
   }
 
   /**
@@ -182,8 +222,15 @@ export class MusicBoxAudio {
    * and restores normal volume when returning to the bouquet.
    */
   setDucked(ducked) {
+    this.gameDucked = Boolean(ducked);
     if (!this.audioEl || !this.enabled) return;
-    this._fadeVolume(ducked ? 0.26 : 0.88, 420);
+    this._fadeVolume(this._targetVolume(), 420);
+  }
+
+  setVoiceDuck(speaking) {
+    this.voiceDucked = Boolean(speaking);
+    if (!this.audioEl || !this.enabled) return;
+    this._fadeVolume(this._targetVolume(), speaking ? 120 : 320);
   }
 
   _note(freq, offset = 0, duration = 0.95, peak = 0.018) {
