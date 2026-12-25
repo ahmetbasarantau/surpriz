@@ -1,5 +1,5 @@
-import { BouquetCanvas } from './bouquet.js?v=10';
-import { MusicBoxAudio } from './audio.js?v=10';
+import { BouquetCanvas } from './bouquet.js?v=11';
+import { MusicBoxAudio } from './audio.js?v=11';
 
 const giftStage = document.getElementById('gift-stage');
 const giftBtn = document.getElementById('gift-btn');
@@ -23,6 +23,10 @@ const toggleCardBtn = document.getElementById('toggle-card-btn');
 const toggleCardLabel = document.getElementById('toggle-card-label');
 const showerBtn = document.getElementById('shower-btn');
 const audioBtn = document.getElementById('audio-btn');
+const gameOpenBtn = document.getElementById('game-open-btn');
+const gameOverlay = document.getElementById('game-overlay');
+
+let ahmetGame = null;
 
 const canvas = document.getElementById('bouquet-canvas');
 const audio = new MusicBoxAudio(bgMusic);
@@ -520,6 +524,34 @@ showerBtn.addEventListener('click', () => {
 audioBtn.addEventListener('click', () => {
   const on = audio.toggle();
   updateAudioUi(on);
+  if (ahmetGame) {
+    ahmetGame.syncMusicState(on);
+  }
 });
+
+if (gameOpenBtn && gameOverlay) {
+  gameOpenBtn.addEventListener('click', async () => {
+    if (!ahmetGame) {
+      const mod = await import('./game.js?v=11');
+      ahmetGame = new mod.AhmetGame({
+        overlayEl: gameOverlay,
+        onClose: () => {
+          if (typeof audio.setDucked === 'function') {
+            audio.setDucked(false);
+          }
+        },
+        onToggleMusic: () => {
+          const on = audio.toggle();
+          updateAudioUi(on);
+          return on;
+        },
+      });
+    }
+    if (typeof audio.setDucked === 'function') {
+      audio.setDucked(true);
+    }
+    ahmetGame.open(audio.enabled);
+  });
+}
 
 updateAudioUi(false);

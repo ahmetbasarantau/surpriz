@@ -31,7 +31,8 @@
       href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=10" />
+    <link rel="stylesheet" href="./styles.css?v=11" />
+    <link rel="stylesheet" href="./game.css?v=11" />
   </head>
   <body>
     <audio
@@ -280,6 +281,16 @@
           >
             <span class="audio-glyph" id="audio-glyph">♪</span>
           </button>
+
+          <button
+            type="button"
+            id="game-open-btn"
+            class="action-pill action-pill-icon action-pill-secret"
+            aria-label="Gizli mini oyun"
+            title="Gizli oyun"
+          >
+            <span aria-hidden="true">🥊</span>
+          </button>
         </nav>
       </section>
 
@@ -312,8 +323,162 @@
           <span class="photo-expanded-caption" aria-hidden="true">✦</span>
         </div>
       </div>
+      <!-- Hidden "Ahmet'i Döv" Fullscreen Mini-Game Overlay -->
+      <section
+        id="game-overlay"
+        class="game-overlay"
+        hidden
+        aria-label="Ahmet'i Döv mini oyunu"
+      >
+        <div class="game-bg-glow" aria-hidden="true"></div>
+
+        <!-- Top HUD -->
+        <header class="game-hud">
+          <button type="button" id="game-back-btn" class="game-hud-btn">
+            💐 Bukete Dön
+          </button>
+
+          <div class="game-hp-wrap" aria-label="Can durumu">
+            <div class="game-hp-bar">
+              <div id="game-hp-fill" class="game-hp-fill"></div>
+            </div>
+            <div class="game-hp-meta">
+              <span id="game-hp-text" class="game-hp-text">100%</span>
+              <span id="game-combo-badge" class="game-combo-badge" hidden>
+                x2
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            id="game-music-btn"
+            class="game-hud-btn game-hud-icon"
+            aria-label="Müziği aç veya kapat"
+            aria-pressed="false"
+          >
+            ♪
+          </button>
+        </header>
+
+        <!-- Interactive Soft-Mesh Arena -->
+        <canvas id="game-canvas" aria-label="Ahmet oyun alanı"></canvas>
+
+        <!-- Dynamic Turkish Reaction Speech Bubble -->
+        <div id="game-speech" class="game-speech" aria-live="polite" hidden></div>
+
+        <!-- Brief Loading Label while lazy-loading sprites -->
+        <div id="game-loading" class="game-loading" hidden>
+          Ahmet hazırlanıyor... ✨
+        </div>
+
+        <!-- Left Vertical Tool Dock -->
+        <aside class="game-dock game-dock-left" aria-label="Temel araçlar">
+          <button
+            type="button"
+            class="game-tool is-active"
+            data-tool="slap"
+            aria-pressed="true"
+          >
+            <span class="tool-emoji">👋</span>
+            <span class="tool-label">Tokat</span>
+          </button>
+
+          <button
+            type="button"
+            class="game-tool"
+            data-tool="pinch"
+            aria-pressed="false"
+          >
+            <span class="tool-emoji">🤏</span>
+            <span class="tool-label">Yanak Sık</span>
+          </button>
+
+          <button
+            type="button"
+            class="game-tool game-tool-action"
+            id="game-water-btn"
+          >
+            <span class="tool-emoji">💦</span>
+            <span class="tool-label">Su At</span>
+          </button>
+        </aside>
+
+        <!-- Right Vertical Tool Dock -->
+        <aside class="game-dock game-dock-right" aria-label="Ekstra araçlar">
+          <button
+            type="button"
+            class="game-tool game-tool-action"
+            id="game-throw-btn"
+          >
+            <span class="tool-emoji" id="game-throw-emoji">🩴</span>
+            <span class="tool-label">Eşya At</span>
+          </button>
+
+          <div
+            id="game-item-tray"
+            class="game-item-tray"
+            role="group"
+            aria-label="Fırlatılacak eşya"
+          >
+            <button
+              type="button"
+              class="tray-item is-selected"
+              data-item="slipper"
+              aria-label="Terlik"
+              title="Terlik"
+            >
+              🩴
+            </button>
+            <button
+              type="button"
+              class="tray-item"
+              data-item="pillow"
+              aria-label="Yastık"
+              title="Yastık"
+            >
+              🛏️
+            </button>
+            <button
+              type="button"
+              class="tray-item"
+              data-item="tomato"
+              aria-label="Domates"
+              title="Domates"
+            >
+              🍅
+            </button>
+            <button
+              type="button"
+              class="tray-item"
+              data-item="plush"
+              aria-label="Peluş Kalp"
+              title="Peluş Kalp"
+            >
+              🧸
+            </button>
+          </div>
+
+          <button
+            type="button"
+            class="game-tool game-tool-heal"
+            id="game-heal-btn"
+          >
+            <span class="tool-emoji">🩹</span>
+            <span class="tool-label">İyileştir</span>
+          </button>
+        </aside>
+
+        <!-- KO Recovery Banner -->
+        <div id="game-ko-banner" class="game-ko-banner" hidden>
+          <p class="game-ko-title">Ahmet nakavt oldu! 😵‍💫</p>
+          <button type="button" id="game-revive-btn" class="game-revive-btn">
+            Affet &amp; Öperek İyileştir 💕
+          </button>
+        </div>
+      </section>
     </main>
 
-    <script type="module" src="./main.js?v=10"></script>
+    <script type="module" src="./main.js?v=11"></script>
   </body>
 </html>

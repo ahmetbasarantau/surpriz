@@ -177,6 +177,15 @@ export class MusicBoxAudio {
     return this.setEnabled(!this.enabled);
   }
 
+  /**
+   * Gently ducks Nilüfer down while the hidden mini-game is open,
+   * and restores normal volume when returning to the bouquet.
+   */
+  setDucked(ducked) {
+    if (!this.audioEl || !this.enabled) return;
+    this._fadeVolume(ducked ? 0.26 : 0.88, 420);
+  }
+
   _note(freq, offset = 0, duration = 0.95, peak = 0.018) {
     if (!this.enabled) return;
     const ctx = this._ensureCtx();
