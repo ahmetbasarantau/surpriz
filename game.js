@@ -4,7 +4,7 @@
 // Voice recording slots are intentionally left empty so the user can drop in
 // their own short clips later (no synthetic game SFX per request).
 
-const VOICE_VER = 'v=21';
+const VOICE_VER = 'v=22';
 const vUrl = (file) => `./assets/ahmet/voices/${file}?${VOICE_VER}`;
 
 export const VOICE_CLIPS = {
@@ -351,6 +351,8 @@ export class AhmetGame {
     this.voiceCache = new Map();
     this.voiceLoading = new Map();
     this.activeVoice = null;
+    this.voicePending = false;
+    this.lastVoiceEndedAt = 0;
     this.voiceDuckTimer = null;
     this.voiceSeq = 0;
     this.fallbackAudio = null;
@@ -565,8 +567,17 @@ export class AhmetGame {
     }, 1200);
   }
 
+  _isVoicePlaying() {
+    if (this.activeVoice || this.voicePending) return true;
+    if (this.fallbackAudio && !this.fallbackAudio.paused && !this.fallbackAudio.ended) {
+      return true;
+    }
+    return false;
+  }
+
   _stopVoice() {
     this.voiceSeq += 1;
+    this.voicePending = false;
     if (this.voiceDuckTimer) {
       clearTimeout(this.voiceDuckTimer);
       this.voiceDuckTimer = null;
@@ -606,9 +617,14 @@ export class AhmetGame {
     this._stopVoice();
     const mySeq = this.voiceSeq;
     const ctx = this._getVoiceCtx();
+    this.voicePending = true;
 
     const startBuffer = (buf) => {
-      if (!this.running || mySeq !== this.voiceSeq) return;
+      if (!this.running || mySeq !== this.voiceSeq) {
+        if (mySeq === this.voiceSeq) this.voicePending = false;
+        return;
+      }
+      this.voicePending = false;
       try {
         const src = ctx.createBufferSource();
         src.buffer = buf;
@@ -625,6 +641,7 @@ export class AhmetGame {
         src.onended = () => {
           if (this.activeVoice === src) {
             this.activeVoice = null;
+            this.lastVoiceEndedAt = performance.now();
             this._scheduleDuckRelease(220);
           }
         };
@@ -642,10 +659,13 @@ export class AhmetGame {
 
     if (ctx) {
       this._preloadVoice(url).then((buf) => {
+        if (mySeq !== this.voiceSeq) return;
         if (buf) {
           startBuffer(buf);
-        } else if (this.running && mySeq === this.voiceSeq) {
+        } else if (this.running) {
           this._playFallbackAudio(url, mySeq);
+        } else {
+          this.voicePending = false;
         }
       });
       return;
@@ -655,6 +675,9 @@ export class AhmetGame {
   }
 
   _playFallbackAudio(url, mySeq) {
+    if (mySeq === this.voiceSeq) {
+      this.voicePending = false;
+    }
     if (!this.running || mySeq !== this.voiceSeq) return;
     try {
       if (!this.fallbackAudio) {
@@ -665,7 +688,10 @@ export class AhmetGame {
       a.src = url;
       a.volume = 1.0;
       this.onVoiceDuck(true);
-      a.onended = () => this._scheduleDuckRelease(220);
+      a.onended = () => {
+        this.lastVoiceEndedAt = performance.now();
+        this._scheduleDuckRelease(220);
+      };
       a.play().catch(() => this._scheduleDuckRelease(80));
     } catch {
       this._scheduleDuckRelease(80);
@@ -697,6 +723,13 @@ export class AhmetGame {
   _sayPool(pool, force = false) {
     const entry = this._pickFromPool(pool);
     if (entry) this._sayEntry(entry, force);
+  }
+
+  _sayPoolIfQuiet(pool, gapMs = 420) {
+    if (this._isVoicePlaying()) return false;
+    if (performance.now() - this.lastVoiceEndedAt < gapMs) return false;
+    this._sayPool(pool, true);
+    return true;
   }
 
   _loadImg(src, targetMap, key) {
@@ -975,10 +1008,10 @@ export class AhmetGame {
           this.idleTauntTimer = 6.5 + Math.random() * 3.5;
           if (onChest) {
             this._transitionTo('nervous', 110);
-            this._sayPool(QUOTES.chestPinch, true);
+            this._sayPoolIfQuiet(QUOTES.chestPinch, 350);
           } else {
             this._transitionTo(side === 'left' ? 'pinch-left' : 'pinch-right', 110);
-            this._sayPool(QUOTES.pinch);
+            this._sayPoolIfQuiet(QUOTES.pinch, 350);
           }
         }
         return;
@@ -1029,13 +1062,13 @@ export class AhmetGame {
             this.pinch.chestAccum = 0;
             this._transitionTo('nervous', 120);
             this.recoilVx += (Math.random() - 0.5) * 90;
-            this._sayPool(QUOTES.chestPinch, true);
+            this._sayPoolIfQuiet(QUOTES.chestPinch, 420);
           } else {
             this.pinch.chestAccum += stepDist;
-            if (this.pinch.chestAccum > 105) {
+            if (this.pinch.chestAccum > 155) {
               this.pinch.chestAccum = 0;
               this.recoilVx += (Math.random() - 0.5) * 85;
-              this._sayPool(QUOTES.chestPinch, true);
+              this._sayPoolIfQuiet(QUOTES.chestPinch, 420);
             }
           }
           return;
@@ -1044,9 +1077,9 @@ export class AhmetGame {
           this._transitionTo(curUv.u < 0.5 ? 'pinch-left' : 'pinch-right', 120);
         }
 
-        if (this.pinch.shakeAccum > 165) {
+        if (this.pinch.shakeAccum > 210) {
           this.pinch.shakeAccum = 0;
-          this._sayPool(QUOTES.pinchShake, true);
+          this._sayPoolIfQuiet(QUOTES.pinchShake, 420);
           const count = 2 + (Math.random() > 0.5 ? 1 : 0);
           for (let k = 0; k < count; k++) {
             this.hearts.push({
@@ -2503,7 +2536,7 @@ export class AhmetGame {
           if (r < 0.36) this._playAnim('hurt');
           else if (r < 0.72) {
             this._playAnim('beg');
-            if (Math.random() > 0.5) this._sayPool(QUOTES.beg);
+            if (Math.random() > 0.5 && !this._isVoicePlaying()) this._sayPool(QUOTES.beg);
           } else {
             this._playAnim('blink');
           }
@@ -2520,7 +2553,7 @@ export class AhmetGame {
         if (this.animQueue.length === 0) {
           this._playAnim('smirk');
         }
-        this._sayPool(QUOTES.idleTaunt, true);
+        if (!this._isVoicePlaying()) this._sayPool(QUOTES.idleTaunt, true);
       }
     }
 
