@@ -1,0 +1,277 @@
+{
+  "width": 796,
+  "height": 934,
+  "peonies": [
+    {
+      "id": 0,
+      "file": "peonies/peony_00.webp",
+      "color": "rose",
+      "nx": 0.446,
+      "ny": 0.1183,
+      "nr": 0.0942,
+      "z": 0.3494,
+      "bbox": [
+        280,
+        61,
+        150,
+        99
+      ],
+      "inBase": false
+    },
+    {
+      "id": 1,
+      "file": "peonies/peony_01.webp",
+      "color": "ivory",
+      "nx": 0.2525,
+      "ny": 0.1874,
+      "nr": 0.0842,
+      "z": 0.4726,
+      "bbox": [
+        134,
+        113,
+        134,
+        124
+      ],
+      "inBase": false
+    },
+    {
+      "id": 5,
+      "file": "peonies/peony_05.webp",
+      "color": "ivory",
+      "nx": 0.8034,
+      "ny": 0.2099,
+      "nr": 0.081,
+      "z": 0.5583,
+      "bbox": [
+        575,
+        133,
+        129,
+        126
+      ],
+      "inBase": false
+    },
+    {
+      "id": 2,
+      "file": "peonies/peony_02.webp",
+      "color": "ivory",
+      "nx": 0.5289,
+      "ny": 0.1692,
+      "nr": 0.1055,
+      "z": 0.7026,
+      "bbox": [
+        337,
+        101,
+        168,
+        114
+      ],
+      "inBase": true
+    },
+    {
+      "id": 3,
+      "file": "peonies/peony_03.webp",
+      "color": "blush",
+      "nx": 0.3549,
+      "ny": 0.2452,
+      "nr": 0.1187,
+      "z": 0.7307,
+      "bbox": [
+        188,
+        153,
+        189,
+        152
+      ],
+      "inBase": true
+    },
+    {
+      "id": 7,
+      "file": "peonies/peony_07.webp",
+      "color": "coral",
+      "nx": 0.2387,
+      "ny": 0.3988,
+      "nr": 0.1099,
+      "z": 0.7693,
+      "bbox": [
+        127,
+        285,
+        126,
+        175
+      ],
+      "inBase": true
+    },
+    {
+      "id": 4,
+      "file": "peonies/peony_04.webp",
+      "color": "rose",
+      "nx": 0.6677,
+      "ny": 0.2372,
+      "nr": 0.0986,
+      "z": 0.7779,
+      "bbox": [
+        453,
+        157,
+        157,
+        129
+      ],
+      "inBase": true
+    },
+    {
+      "id": 11,
+      "file": "peonies/peony_11.webp",
+      "color": "blush",
+      "nx": 0.7845,
+      "ny": 0.3935,
+      "nr": 0.1024,
+      "z": 0.7896,
+      "bbox": [
+        563,
+        286,
+        123,
+        163
+      ],
+      "inBase": false
+    },
+    {
+      "id": 10,
+      "file": "peonies/peony_10.webp",
+      "color": "blush",
+      "nx": 0.6997,
+      "ny": 0.3266,
+      "nr": 0.0503,
+      "z": 0.8818,
+      "bbox": [
+        517,
+        265,
+        80,
+        80
+      ],
+      "inBase": true
+    },
+    {
+      "id": 6,
+      "file": "peonies/peony_06.webp",
+      "color": "ivory",
+      "nx": 0.5245,
+      "ny": 0.3158,
+      "nr": 0.1149,
+      "z": 0.9152,
+      "bbox": [
+        326,
+        214,
+        183,
+        162
+      ],
+      "inBase": true
+    },
+    {
+      "id": 8,
+      "file": "peonies/peony_08.webp",
+      "color": "blush",
+      "nx": 0.4052,
+      "ny": 0.4374,
+      "nr": 0.1212,
+      "z": 0.9176,
+      "bbox": [
+        226,
+        313,
+        193,
+        191
+      ],
+      "inBase": true
+    },
+    {
+      "id": 9,
+      "file": "peonies/peony_09.webp",
+      "color": "coral",
+      "nx": 0.6281,
+      "ny": 0.4416,
+      "nr": 0.1149,
+      "z": 0.9327,
+      "bbox": [
+        412,
+        321,
+        176,
+        183
+      ],
+      "inBase": true
+    }
+  ],
+  "petals": [
+    {
+      "id": 0,
+      "file": "petals/petal_00.webp",
+      "color": "blush",
+      "w": 160,
+      "h": 160
+    },
+    {
+      "id": 1,
+      "file": "petals/petal_01.webp",
+      "color": "blush",
+      "w": 160,
+      "h": 160
+    },
+    {
+      "id": 2,
+      "file": "petals/petal_02.webp",
+      "color": "blush",
+      "w": 160,
+      "h": 160
+    },
+    {
+      "id": 3,
+      "file": "petals/petal_03.webp",
+      "color": "ivory",
+      "w": 160,
+      "h": 160
+    },
+    {
+      "id": 4,
+      "file": "petals/petal_04.webp",
+      "color": "ivory",
+      "w": 160,
+      "h": 160
+    },
+    {
+      "id": 5,
+      "file": "petals/petal_05.webp",
+      "color": "ivory",
+      "w": 160,
+      "h": 160
+    },
+    {
+      "id": 6,
+      "file": "petals/petal_06.webp",
+      "color": "rose",
+      "w": 160,
+      "h": 160
+    },
+    {
+      "id": 7,
+      "file": "petals/petal_07.webp",
+      "color": "rose",
+      "w": 160,
+      "h": 160
+    },
+    {
+      "id": 8,
+      "file": "petals/petal_08.webp",
+      "color": "rose",
+      "w": 160,
+      "h": 160
+    },
+    {
+      "id": 9,
+      "file": "petals/petal_09.webp",
+      "color": "coral",
+      "w": 160,
+      "h": 160
+    },
+    {
+      "id": 10,
+      "file": "petals/petal_10.webp",
+      "color": "coral",
+      "w": 160,
+      "h": 160
+    }
+  ]
+}

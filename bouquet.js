@@ -1,5 +1,14 @@
+// Photorealistic Layered Peony Bouquet Engine (V17)
+// Powered by Colab Depth-Anything-V2 + SAM-ViT-Huge 12-Bloom Layers
+// + Inpainted Foliage Backing + 11 Macro RealVisXL Peony Petals
+// + True Bouquet-Object <-> Petal Collision, Resting, Deflection & Breeze Physics
+
 function clamp01(v) {
   return Math.max(0, Math.min(1, v));
+}
+
+function clamp(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v));
 }
 
 function easeOutCubic(t) {
@@ -20,32 +29,21 @@ function seededRng(seed) {
   };
 }
 
-// Soft Sarah Bernhardt blush, ivory-cream, dusty rose & coral-peach peony petal palettes
-const FLOWER_PETALS = [
-  { claw: '#e895ae', body: '#f7c2d2', rim: '#fff5f8' },
-  { claw: '#e5d1ca', body: '#faf0eb', rim: '#ffffff' },
-  { claw: '#d46d8a', body: '#efa8bd', rim: '#ffe9f0' },
-  { claw: '#e39684', body: '#f7c7b8', rim: '#fff4ee' },
-  { claw: '#efaec2', body: '#f9d7e2', rim: '#fff9fb' },
-  { claw: '#c95c7c', body: '#e895ae', rim: '#ffe0ea' },
-];
-
-// Normalized hotspot coordinates matching actual peonies in assets/bouquet.webp
-const PEONY_HOTSPOTS_RAW = [
-  { nx: 0.52, ny: 0.17, nr: 0.105 }, // top-center ivory
-  { nx: 0.36, ny: 0.27, nr: 0.11 }, // upper-left blush
-  { nx: 0.51, ny: 0.32, nr: 0.11 }, // center ivory
-  { nx: 0.66, ny: 0.24, nr: 0.1 }, // upper-right deep rose
-  { nx: 0.24, ny: 0.4, nr: 0.1 }, // mid-left coral-pink
-  { nx: 0.4, ny: 0.44, nr: 0.12 }, // lower-left huge Sarah Bernhardt blush
-  { nx: 0.62, ny: 0.44, nr: 0.11 }, // lower-right coral-peach
-  { nx: 0.7, ny: 0.33, nr: 0.065 }, // right tender bud
-  { nx: 0.78, ny: 0.41, nr: 0.09 }, // far-right pale blush
-];
+// Fallback color palettes used ONLY during the brief ms before petal WebPs finish loading
+const FALLBACK_PETALS = {
+  blush: { claw: '#e895ae', body: '#f7c2d2', rim: '#fff5f8' },
+  ivory: { claw: '#e5d1ca', body: '#faf0eb', rim: '#ffffff' },
+  rose: { claw: '#c95c7c', body: '#e895ae', rim: '#ffe0ea' },
+  coral: { claw: '#e39684', body: '#f7c7b8', rim: '#fff4ee' },
+};
+const COLOR_KEYS = ['blush', 'ivory', 'rose', 'coral'];
 
 // Anchor position where the real miniature poem card tucks onto the bouquet's linen fold
 const NOTE_ANCHOR_NORM = { nx: 0.65, ny: 0.72 };
-const MAX_FLOOR_PETALS = 28;
+const MAX_FLOOR_PETALS = 34;
+const MAX_RESTING_PETALS = 10;
+const MAX_RESTING_PER_PEONY = 2;
+const MID_LAYER_Z_SPLIT = 0.72; // Petals on layer 1 drift BETWEEN back blooms (z<0.72) and front blooms (z>=0.72)
 
 export class BouquetCanvas {
   constructor(
@@ -79,36 +77,31 @@ export class BouquetCanvas {
     // #4 Audio-reactive candlelight energy (0..1)
     this.audioEnergy = 0;
 
-    // Live per-peony state + cached soft-feathered sprites from bouquet.webp
-    this.peonies = PEONY_HOTSPOTS_RAW.map((h, idx) => ({
-      ...h,
-      idx,
-      sprite: null,
-      spriteFracW: 0,
-      spriteFracH: 0,
-      swellPos: 0,
-      swellVel: 0,
-      glow: 0,
-      hoverGlow: 0,
-      hoverTarget: 0,
-      holdBloom: 0,
-      lastHoldSparkleAt: 0,
-    }));
-
-    // Preload transparent peony bouquet artwork
+    // Base fallback artwork (zero flash while layered assets stream in)
     this.imgLoaded = false;
     this.imgAspect = 796 / 934;
+    this.imgW = 796;
+    this.imgH = 934;
     this.img = new Image();
     this.img.decoding = 'async';
     this.img.onload = () => {
       this.imgLoaded = true;
       if (this.img.naturalHeight > 0) {
-        this.imgAspect = this.img.naturalWidth / this.img.naturalHeight;
+        this.imgW = this.img.naturalWidth;
+        this.imgH = this.img.naturalHeight;
+        this.imgAspect = this.imgW / this.imgH;
       }
-      this._buildPeonySprites();
       this._computeLayout();
     };
     this.img.src = './assets/bouquet.webp';
+
+    // Layered photorealistic assets (V17 Colab overhaul)
+    this.layersReady = false;
+    this.baseImg = null;
+    this.peonies = [];
+    this.petalsByColor = { blush: [], ivory: [], rose: [], coral: [] };
+    this.allPetalSprites = [];
+    this.petalsLoaded = false;
 
     // Smooth responsive anchor & sizing state
     this.anchorX = this.width * 0.5;
@@ -135,7 +128,7 @@ export class BouquetCanvas {
     this.gyroX = 0;
     this.gyroY = 0;
 
-    // #1 Interactive Wind Field (swirls petals & sweeps settled floor petals)
+    // #1 Interactive Wind Field (swirls petals, rustles blooms & sweeps floor/resting petals)
     this.windX = 0;
     this.windY = 0;
     this.pointerX = -999;
@@ -144,6 +137,7 @@ export class BouquetCanvas {
     this.prevPointerX = -999;
     this.prevPointerY = -999;
     this.lastShimmerAt = 0;
+    this.lastBrushPeonyAt = 0;
 
     // Current transformed bouquet rectangle (updated every frame)
     this.lastRect = { cx: 0, cy: 0, w: 0, h: 0, rot: 0, scale: 1 };
@@ -153,6 +147,7 @@ export class BouquetCanvas {
     this.backPetals = [];
     this.frontPetals = [];
     this.fallingPetals = [];
+    this.restingPetals = []; // Petals physically caught & resting on real peony blooms!
     this.floorPetals = [];
     this.sparkles = [];
     this.fragranceRings = [];
@@ -160,47 +155,146 @@ export class BouquetCanvas {
     this._initParticles();
     this._resize();
     this._bindEvents();
+    this._loadLayeredAssets();
 
     this._raf = requestAnimationFrame((ts) => this._frame(ts));
   }
 
-  _buildPeonySprites() {
-    const iw = this.img.naturalWidth;
-    const ih = this.img.naturalHeight;
-    if (!iw || !ih) return;
+  _loadImgAsync(src) {
+    return new Promise((resolve) => {
+      const im = new Image();
+      im.decoding = 'async';
+      im.onload = () => resolve(im);
+      im.onerror = () => resolve(null);
+      im.src = src;
+    });
+  }
 
-    for (const p of this.peonies) {
-      const size = Math.max(96, Math.round(p.nr * 2.5 * iw));
-      const c = document.createElement('canvas');
-      c.width = size;
-      c.height = size;
-      const sctx = c.getContext('2d');
+  async _loadLayeredAssets() {
+    try {
+      const res = await fetch('./assets/bouquet/bouquet_manifest.json?v=17');
+      if (!res.ok) return;
+      const man = await res.json();
+      if (man.width && man.height) {
+        this.imgW = man.width;
+        this.imgH = man.height;
+        this.imgAspect = man.width / man.height;
+      }
 
-      const sx = p.nx * iw - size * 0.5;
-      const sy = p.ny * ih - size * 0.5;
-      sctx.drawImage(this.img, sx, sy, size, size, 0, 0, size, size);
-
-      sctx.globalCompositeOperation = 'destination-in';
-      const mg = sctx.createRadialGradient(
-        size * 0.5,
-        size * 0.5,
-        size * 0.22,
-        size * 0.5,
-        size * 0.5,
-        size * 0.49
+      const basePromise = this._loadImgAsync('./assets/bouquet/bouquet_base.webp?v=17');
+      const peonyList = Array.isArray(man.peonies) ? man.peonies : [];
+      const peonyPromises = peonyList.map((rec) =>
+        this._loadImgAsync(`./assets/bouquet/${rec.file}?v=17`).then((sp) => ({
+          rec,
+          sp,
+        }))
       );
-      mg.addColorStop(0, 'rgba(255,255,255,1)');
-      mg.addColorStop(0.62, 'rgba(255,255,255,0.92)');
-      mg.addColorStop(0.84, 'rgba(255,255,255,0.42)');
-      mg.addColorStop(1, 'rgba(255,255,255,0)');
-      sctx.fillStyle = mg;
-      sctx.fillRect(0, 0, size, size);
-      sctx.globalCompositeOperation = 'source-over';
 
-      p.sprite = c;
-      p.spriteFracW = size / iw;
-      p.spriteFracH = size / ih;
+      const petalList = Array.isArray(man.petals) ? man.petals : [];
+      const petalPromises = petalList.map((rec) =>
+        this._loadImgAsync(`./assets/bouquet/${rec.file}?v=17`).then((sp) => ({
+          rec,
+          sp,
+        }))
+      );
+
+      const [baseImg, loadedPeonies, loadedPetals] = await Promise.all([
+        basePromise,
+        Promise.all(peonyPromises),
+        Promise.all(petalPromises),
+      ]);
+
+      // Store curated photorealistic macro petal sprites grouped by botanical color
+      const byCol = { blush: [], ivory: [], rose: [], coral: [] };
+      const allP = [];
+      for (const { rec, sp } of loadedPetals) {
+        if (!sp) continue;
+        const cKey = byCol[rec.color] ? rec.color : 'blush';
+        byCol[cKey].push(sp);
+        allP.push({ sprite: sp, color: cKey });
+      }
+      if (allP.length > 0) {
+        this.petalsByColor = byCol;
+        this.allPetalSprites = allP;
+        this.petalsLoaded = true;
+        // Upgrade existing ambient & active petals immediately to photorealistic sprites
+        for (const pt of [...this.backPetals, ...this.frontPetals, ...this.fallingPetals]) {
+          if (!pt.sprite) {
+            const pick = this._pickPetalSprite(pt.color);
+            pt.sprite = pick.sprite;
+            pt.color = pick.color;
+          }
+        }
+      }
+
+      // Build back-to-front depth-sorted live peony objects with independent stem springs
+      const built = [];
+      for (const { rec, sp } of loadedPeonies) {
+        if (!sp) continue;
+        built.push({
+          id: rec.id,
+          idx: rec.id,
+          color: rec.color || 'blush',
+          nx: rec.nx,
+          ny: rec.ny,
+          nr: rec.nr,
+          z: rec.z,
+          bbox: rec.bbox,
+          inBase: Boolean(rec.inBase),
+          sprite: sp,
+          phase: rec.id * 1.13 + (rec.z || 0.5) * 3.1,
+          // Independent 2D stem flex + nod/rotation + swell springs
+          ox: 0,
+          oy: 0,
+          ovx: 0,
+          ovy: 0,
+          rotPos: 0,
+          rotVel: 0,
+          swellPos: 0,
+          swellVel: 0,
+          glow: 0,
+          hoverGlow: 0,
+          hoverTarget: 0,
+          holdBloom: 0,
+          lastHoldSparkleAt: 0,
+          // Live screen-space bounds updated every frame for real bloom <-> petal physics
+          screenX: 0,
+          screenY: 0,
+          screenR: 48,
+        });
+      }
+      built.sort((a, b) => a.z - b.z);
+
+      if (baseImg && built.length === peonyList.length && built.length >= 10) {
+        this.baseImg = baseImg;
+        this.peonies = built;
+        this.layersReady = true;
+        this.imgLoaded = true;
+        this._computeLayout();
+      }
+    } catch {
+      // Keep fallback bouquet.webp seamlessly on network glitch
     }
+  }
+
+  _pickPetalSprite(preferredColor = null) {
+    if (this.allPetalSprites.length === 0) {
+      const c = preferredColor && FALLBACK_PETALS[preferredColor] ? preferredColor : 'blush';
+      return { sprite: null, color: c };
+    }
+    if (
+      preferredColor &&
+      this.petalsByColor[preferredColor] &&
+      this.petalsByColor[preferredColor].length > 0
+    ) {
+      const arr = this.petalsByColor[preferredColor];
+      return {
+        sprite: arr[Math.floor(Math.random() * arr.length)],
+        color: preferredColor,
+      };
+    }
+    const pick = this.allPetalSprites[Math.floor(Math.random() * this.allPetalSprites.length)];
+    return { sprite: pick.sprite, color: pick.color };
   }
 
   _initParticles() {
@@ -229,23 +323,27 @@ export class BouquetCanvas {
   }
 
   _makeAmbientPetal(rng, isBack) {
+    const color = COLOR_KEYS[Math.floor(rng() * COLOR_KEYS.length)];
     return {
       x: rng() * this.width,
       y: rng() * this.height,
-      vx: (rng() - 0.5) * (isBack ? 14 : 22),
-      vy: (isBack ? 14 : 21) + rng() * (isBack ? 18 : 28),
-      baseVx: (rng() - 0.5) * (isBack ? 14 : 22),
-      baseVy: (isBack ? 14 : 21) + rng() * (isBack ? 18 : 28),
+      vx: (rng() - 0.5) * (isBack ? 12 : 20),
+      vy: (isBack ? 13 : 19) + rng() * (isBack ? 16 : 24),
+      baseVx: (rng() - 0.5) * (isBack ? 12 : 20),
+      baseVy: (isBack ? 13 : 19) + rng() * (isBack ? 16 : 24),
       rot: rng() * Math.PI * 2,
-      vrot: (rng() - 0.5) * 1.15,
-      tilt: rng() * Math.PI * 2,
-      vtilt: 0.8 + rng() * 1.35,
-      size: (isBack ? 9 : 12) + rng() * (isBack ? 6 : 8),
-      variant: Math.floor(rng() * 3),
-      palette: FLOWER_PETALS[Math.floor(rng() * FLOWER_PETALS.length)],
+      vrot: (rng() - 0.5) * 0.95,
+      pitch: rng() * Math.PI * 2,
+      vpitch: 0.9 + rng() * 1.35,
+      roll: rng() * Math.PI * 2,
+      vroll: 0.7 + rng() * 1.25,
+      size: (isBack ? 16 : 21) + rng() * (isBack ? 9 : 13),
+      color,
+      sprite: null,
+      flipX: rng() > 0.5,
       phase: rng() * Math.PI * 2,
-      swayAmp: (isBack ? 20 : 34) + rng() * 22,
-      alpha: isBack ? 0.44 : 0.8,
+      swayAmp: (isBack ? 18 : 30) + rng() * 20,
+      alpha: isBack ? 0.52 : 0.92,
     };
   }
 
@@ -334,16 +432,18 @@ export class BouquetCanvas {
   }
 
   triggerOpeningPetalFall() {
-    const count = 72;
+    const count = 68;
     for (let i = 0; i < count; i++) {
+      const layer = i % 5 === 0 ? 0 : i % 3 === 0 ? 1 : 2;
       this._spawnSingleFallingPetal(
         Math.random() * this.width,
-        -32 - Math.random() * (this.height * 0.7),
+        -36 - Math.random() * (this.height * 0.7),
         {
-          vy: 56 + Math.random() * 82,
-          size: 11 + Math.random() * 12,
-          life: 5.4 + Math.random() * 2.8,
-          canSettle: i % 3 === 0,
+          vy: 42 + Math.random() * 56,
+          size: (layer === 0 ? 18 : 22) + Math.random() * 15,
+          life: 6.2 + Math.random() * 3.0,
+          canSettle: i % 2 === 0,
+          depthLayer: layer,
         }
       );
     }
@@ -362,16 +462,18 @@ export class BouquetCanvas {
   }
 
   triggerPetalShower() {
-    const count = 76;
+    const count = 72;
     for (let i = 0; i < count; i++) {
+      const layer = i % 5 === 0 ? 0 : i % 3 === 0 ? 1 : 2;
       this._spawnSingleFallingPetal(
         Math.random() * this.width,
-        -28 - Math.random() * 300,
+        -30 - Math.random() * 320,
         {
-          vy: 58 + Math.random() * 88,
-          size: 11 + Math.random() * 13,
-          life: 5.0 + Math.random() * 2.4,
-          canSettle: i % 3 === 0,
+          vy: 44 + Math.random() * 58,
+          size: (layer === 0 ? 18 : 22) + Math.random() * 16,
+          life: 5.8 + Math.random() * 2.6,
+          canSettle: i % 2 === 0,
+          depthLayer: layer,
         }
       );
     }
@@ -389,7 +491,7 @@ export class BouquetCanvas {
   }
 
   /**
-   * #5 Grand heart-shaped taç yaprak burst & golden shimmer finale
+   * #5 Grand heart-shaped photorealistic taç yaprak burst & golden shimmer finale
    * triggered once she discovers the poem note and all 4 Polaroids.
    */
   triggerHeartFinale() {
@@ -409,16 +511,16 @@ export class BouquetCanvas {
       );
       const px = cx + hx * scale;
       const py = cy + hy * scale;
-      // Gently blossom outward along heart silhouette before floating downward
       const outX = hx * scale * 0.16;
-      const outY = hy * scale * 0.12 + 28;
+      const outY = hy * scale * 0.12 + 24;
       this._spawnSingleFallingPetal(px, py, {
         vx: outX + (Math.random() - 0.5) * 14,
-        vy: outY + Math.random() * 22,
-        size: 11 + Math.random() * 8,
-        swayAmp: 30 + Math.random() * 22,
-        life: 4.8 + Math.random() * 2.0,
-        canSettle: i % 4 === 0,
+        vy: outY + Math.random() * 20,
+        size: 20 + Math.random() * 13,
+        swayAmp: 28 + Math.random() * 20,
+        life: 5.5 + Math.random() * 2.2,
+        canSettle: i % 3 === 0,
+        depthLayer: i % 4 === 0 ? 1 : 2,
       });
     }
 
@@ -443,6 +545,10 @@ export class BouquetCanvas {
     }
 
     this.bounceVel += 0.36;
+    for (const p of this.peonies) {
+      p.swellVel += 0.55 + Math.random() * 0.35;
+      p.glow = Math.max(p.glow, 0.45);
+    }
     this.fragranceRings.push({
       x: cx,
       y: cy,
@@ -452,6 +558,65 @@ export class BouquetCanvas {
       delay: 0,
       alpha: 0.52,
     });
+  }
+
+  _nudgePeony(peony, fx, fy, swell = 0, ripple = true) {
+    if (!peony) return;
+    peony.ovx += clamp(fx, -140, 140);
+    peony.ovy += clamp(fy, -140, 140);
+    peony.rotVel += clamp(fx * 0.012, -1.6, 1.6);
+    if (swell) peony.swellVel += swell;
+
+    if (!ripple) return;
+    // Coupled neighbor stem ripple so surrounding flowers gently react like a real tied bouquet!
+    for (const other of this.peonies) {
+      if (other === peony) continue;
+      const dist = Math.hypot(other.nx - peony.nx, other.ny - peony.ny);
+      if (dist < 0.28) {
+        const w = (1 - dist / 0.28) * 0.42;
+        other.ovx += fx * w;
+        other.ovy += fy * w;
+        other.rotVel += fx * 0.006 * w;
+        if (swell) other.swellVel += swell * w * 0.72;
+        other.glow = Math.max(other.glow, 0.22 * w);
+      }
+    }
+  }
+
+  _releaseRestingPetalsNear(px, py, vx, vy, radius = 110, targetPeony = null) {
+    for (let i = this.restingPetals.length - 1; i >= 0; i--) {
+      const rp = this.restingPetals[i];
+      const worldX = rp.peony.screenX + rp.relX;
+      const worldY = rp.peony.screenY + rp.relY;
+      const matchPeony = targetPeony && rp.peony === targetPeony;
+      const near = Math.hypot(worldX - px, worldY - py) < radius;
+      if (!matchPeony && !near) continue;
+
+      this.restingPetals.splice(i, 1);
+      this.fallingPetals.push({
+        x: worldX,
+        y: worldY - 2,
+        vx: vx * 0.45 + (Math.random() - 0.5) * 44,
+        vy: -(52 + Math.random() * 58) + Math.min(0, vy * 0.22),
+        rot: rp.rot,
+        vrot: (Math.random() - 0.5) * 3.0,
+        pitch: Math.random() * Math.PI * 2,
+        vpitch: 1.8 + Math.random() * 1.8,
+        roll: Math.random() * Math.PI * 2,
+        vroll: 1.5 + Math.random() * 1.6,
+        size: rp.size,
+        color: rp.color,
+        sprite: rp.sprite,
+        flipX: rp.flipX,
+        phase: Math.random() * Math.PI * 2,
+        swayAmp: 34 + Math.random() * 24,
+        age: 0,
+        life: 5.2 + Math.random() * 2.2,
+        canSettle: true,
+        depthLayer: rp.peony.z >= MID_LAYER_Z_SPLIT ? 2 : 1,
+        hitCooldown: 0.55,
+      });
+    }
   }
 
   _sweepFloorPetals(px, py, vx, vy, radius = 120) {
@@ -467,40 +632,51 @@ export class BouquetCanvas {
           vx: vx * 0.55 + (Math.random() - 0.5) * 44,
           vy: -(95 + lift * 135 + Math.random() * 50),
           rot: fp.rot,
-          vrot: (Math.random() - 0.5) * 3.8,
-          tilt: Math.random() * Math.PI * 2,
-          vtilt: 2.2 + Math.random() * 2.0,
+          vrot: (Math.random() - 0.5) * 3.4,
+          pitch: Math.random() * Math.PI * 2,
+          vpitch: 2.2 + Math.random() * 2.0,
+          roll: Math.random() * Math.PI * 2,
+          vroll: 1.8 + Math.random() * 1.8,
           size: fp.size,
-          variant: fp.variant,
-          palette: fp.palette,
+          color: fp.color,
+          sprite: fp.sprite,
+          flipX: fp.flipX,
           phase: Math.random() * Math.PI * 2,
           swayAmp: 36 + Math.random() * 26,
           age: 0,
-          life: 3.8 + Math.random() * 1.8,
+          life: 4.5 + Math.random() * 2.0,
           canSettle: true,
+          depthLayer: 2,
+          hitCooldown: 0.4,
         });
       }
     }
   }
 
   _spawnSingleFallingPetal(x, y, opts = {}) {
+    const pick = this._pickPetalSprite(opts.color || null);
     this.fallingPetals.push({
       x,
       y,
-      vx: opts.vx ?? (Math.random() - 0.5) * 32,
-      vy: opts.vy ?? 46 + Math.random() * 52,
+      vx: opts.vx ?? (Math.random() - 0.5) * 28,
+      vy: opts.vy ?? 38 + Math.random() * 34,
       rot: Math.random() * Math.PI * 2,
-      vrot: (Math.random() - 0.5) * 1.9,
-      tilt: Math.random() * Math.PI * 2,
-      vtilt: 1.2 + Math.random() * 2.1,
-      size: opts.size ?? 11 + Math.random() * 9,
-      variant: Math.floor(Math.random() * 3),
-      palette: FLOWER_PETALS[Math.floor(Math.random() * FLOWER_PETALS.length)],
+      vrot: (Math.random() - 0.5) * 1.55,
+      pitch: Math.random() * Math.PI * 2,
+      vpitch: 1.2 + Math.random() * 1.9,
+      roll: Math.random() * Math.PI * 2,
+      vroll: 0.9 + Math.random() * 1.6,
+      size: opts.size ?? 20 + Math.random() * 14,
+      color: pick.color,
+      sprite: pick.sprite,
+      flipX: Math.random() > 0.5,
       phase: Math.random() * Math.PI * 2,
-      swayAmp: opts.swayAmp ?? 34 + Math.random() * 32,
+      swayAmp: opts.swayAmp ?? 30 + Math.random() * 26,
       age: 0,
-      life: opts.life ?? 3.4 + Math.random() * 1.8,
+      life: opts.life ?? 4.8 + Math.random() * 2.2,
       canSettle: Boolean(opts.canSettle),
+      depthLayer: opts.depthLayer ?? (Math.random() < 0.28 ? 1 : 2),
+      hitCooldown: opts.hitCooldown ?? 0,
     });
   }
 
@@ -550,45 +726,24 @@ export class BouquetCanvas {
     const { peony } = this._findClosestPeony(nx, ny);
 
     if (inside && peony) {
-      peony.swellVel += 1.95;
       peony.glow = 1.0;
-
-      for (const other of this.peonies) {
-        if (other === peony) continue;
-        const dist = Math.hypot(other.nx - peony.nx, other.ny - peony.ny);
-        if (dist < 0.28) {
-          other.swellVel += 0.52 * (1 - dist / 0.28);
-          other.glow = Math.max(other.glow, 0.35);
-        }
-      }
-
       const pt = this._localToScreen(peony.nx, peony.ny);
-      this.tiltVel += (nx - 0.5) * 0.42;
-      this.bounceVel += 0.34;
+      const pushX = (nx - 0.5) * 42;
+      const pushY = 26;
+      this._nudgePeony(peony, pushX, pushY, 1.95, true);
+      this._releaseRestingPetalsNear(pt.x, pt.y, pushX * 2.2, -50, 96, peony);
 
-      this.fragranceRings.push({
-        x: pt.x,
-        y: pt.y,
-        age: 0,
-        life: 0.95,
-        maxR: 68,
-        delay: 0,
-        alpha: 0.58,
-      });
-      this.fragranceRings.push({
-        x: pt.x,
-        y: pt.y,
-        age: 0,
-        life: 1.35,
-        maxR: 112,
-        delay: 0.14,
-        alpha: 0.36,
-      });
+      this.tiltVel += (nx - 0.5) * 0.38;
+      this.bounceVel += 0.32;
+
+      this.fragranceRings.push(
+        { x: pt.x, y: pt.y, age: 0, life: 0.95, maxR: 68, delay: 0, alpha: 0.58 },
+        { x: pt.x, y: pt.y, age: 0, life: 1.35, maxR: 112, delay: 0.14, alpha: 0.36 }
+      );
 
       for (let i = 0; i < 14; i++) {
-        const spread = (Math.random() - 0.5) * 58;
         this.sparkles.push({
-          x: pt.x + spread,
+          x: pt.x + (Math.random() - 0.5) * 58,
           y: pt.y + (Math.random() - 0.5) * 32,
           vx: (Math.random() - 0.5) * 24,
           vy: -(24 + Math.random() * 48),
@@ -598,18 +753,22 @@ export class BouquetCanvas {
         });
       }
 
+      // Emit 3-4 EXACT color-matched photorealistic macro petals from THIS peony!
       const detachCount = 3 + Math.floor(Math.random() * 2);
       for (let i = 0; i < detachCount; i++) {
         this._spawnSingleFallingPetal(
           pt.x + (Math.random() - 0.5) * 36,
           pt.y + (Math.random() - 0.5) * 24,
           {
-            vx: (Math.random() - 0.5) * 26,
-            vy: 30 + Math.random() * 32,
-            size: 11 + Math.random() * 8,
-            swayAmp: 40 + Math.random() * 26,
-            life: 4.4 + Math.random() * 1.8,
+            color: peony.color,
+            vx: (Math.random() - 0.5) * 44,
+            vy: 28 + Math.random() * 32,
+            size: 20 + Math.random() * 14,
+            swayAmp: 36 + Math.random() * 24,
+            life: 5.2 + Math.random() * 2.2,
             canSettle: true,
+            depthLayer: peony.z >= MID_LAYER_Z_SPLIT ? 2 : 1,
+            hitCooldown: 0.45,
           }
         );
       }
@@ -628,9 +787,10 @@ export class BouquetCanvas {
       this._spawnSingleFallingPetal(sx, sy, {
         vx: (Math.random() - 0.5) * 18,
         vy: 30 + Math.random() * 24,
-        size: 11 + Math.random() * 6,
-        life: 3.6 + Math.random() * 1.4,
+        size: 19 + Math.random() * 10,
+        life: 4.5 + Math.random() * 1.8,
         canSettle: true,
+        depthLayer: 2,
       });
       this.onBloomTap(0);
     }
@@ -670,15 +830,18 @@ export class BouquetCanvas {
       this.targetParallaxX = (e.clientX / Math.max(1, this.width) - 0.5) * 18;
       this.targetParallaxY = (e.clientY / Math.max(1, this.height) - 0.5) * 12;
 
-      // #1 Update wind field velocity & brush settled floor petals!
+      // #1 Update wind field velocity & lift resting/floor petals!
+      let wdx = 0;
+      let wdy = 0;
       if (this.prevPointerX > -500) {
-        const wdx = e.clientX - this.prevPointerX;
-        const wdy = e.clientY - this.prevPointerY;
-        this.windX = Math.max(-420, Math.min(420, wdx * 16));
-        this.windY = Math.max(-420, Math.min(420, wdy * 16));
+        wdx = e.clientX - this.prevPointerX;
+        wdy = e.clientY - this.prevPointerY;
+        this.windX = clamp(wdx * 16, -420, 420);
+        this.windY = clamp(wdy * 16, -420, 420);
         this.windLastMove = performance.now();
         if (this.blooming && Math.hypot(wdx, wdy) > 2) {
           this._sweepFloorPetals(e.clientX, e.clientY, this.windX, this.windY, 118);
+          this._releaseRestingPetalsNear(e.clientX, e.clientY, this.windX, this.windY, 108);
         }
       }
       this.pointerX = e.clientX;
@@ -688,7 +851,27 @@ export class BouquetCanvas {
 
       if (!this.blooming) return;
 
-      // Active tactile drag-to-cradle & continuous petal shedding while shaking!
+      // Gentle real-time brushing against individual flowers (even without holding!)
+      const now = performance.now();
+      const { nx, ny } = this._screenToNorm(e.clientX, e.clientY);
+      const inside = nx >= 0.03 && nx <= 0.97 && ny >= 0.03 && ny <= 0.96;
+      let hoveredPeony = null;
+      if (inside && this.peonies.length > 0) {
+        const { peony, dist } = this._findClosestPeony(nx, ny);
+        if (peony && dist < peony.nr * 1.35) {
+          hoveredPeony = peony;
+        }
+      }
+      for (const p of this.peonies) {
+        p.hoverTarget = p === hoveredPeony ? 1 : 0;
+      }
+
+      if (hoveredPeony && Math.hypot(wdx, wdy) > 4 && now - this.lastBrushPeonyAt > 90) {
+        this.lastBrushPeonyAt = now;
+        this._nudgePeony(hoveredPeony, clamp(wdx * 3.8, -55, 55), clamp(wdy * 3.2, -45, 45), 0.14, true);
+      }
+
+      // Active tactile drag-to-cradle & color-matched petal shedding while shaking!
       if (this.dragState) {
         const dx = e.clientX - this.dragState.startX;
         const dy = e.clientY - this.dragState.startY;
@@ -700,39 +883,45 @@ export class BouquetCanvas {
         this.dragState.lastY = e.clientY;
 
         if (this.dragState.inside && this.dragState.travel > 8) {
-          this.dragOffsetX = Math.max(-34, Math.min(34, dx * 0.28));
-          this.dragOffsetY = Math.max(-20, Math.min(20, dy * 0.18));
-          this.tiltPos = Math.max(-0.22, Math.min(0.22, dx * 0.002));
+          this.dragOffsetX = clamp(dx * 0.26, -34, 34);
+          this.dragOffsetY = clamp(dy * 0.18, -20, 20);
+          this.tiltPos = clamp(dx * 0.002, -0.20, 0.20);
           this.tiltVel = 0;
 
           this.dragState.shakeAccum += stepDist;
-          const nowShake = performance.now();
           if (
-            this.dragState.shakeAccum >= 26 &&
-            nowShake - this.dragState.lastShakePetalAt > 55
+            this.dragState.shakeAccum >= 28 &&
+            now - this.dragState.lastShakePetalAt > 62
           ) {
-            this.dragState.shakeAccum -= 26;
-            this.dragState.lastShakePetalAt = nowShake;
-            const shedCount = 1 + (Math.random() > 0.45 ? 1 : 0);
+            this.dragState.shakeAccum -= 28;
+            this.dragState.lastShakePetalAt = now;
+            const shedCount = 1 + (Math.random() > 0.5 ? 1 : 0);
             for (let i = 0; i < shedCount; i++) {
               const p =
-                this.peonies[Math.floor(Math.random() * this.peonies.length)];
+                hoveredPeony && i === 0
+                  ? hoveredPeony
+                  : this.peonies[Math.floor(Math.random() * this.peonies.length)];
+              if (!p) continue;
               const pt = this._localToScreen(p.nx, p.ny);
-              p.swellVel += 0.42;
+              this._nudgePeony(p, clamp(-stepX * 2.4, -50, 50), 16, 0.36, false);
+              this._releaseRestingPetalsNear(pt.x, pt.y, -stepX * 3, -38, 72, p);
               this._spawnSingleFallingPetal(
                 pt.x + (Math.random() - 0.5) * 30,
                 pt.y + (Math.random() - 0.5) * 20,
                 {
-                  vx: Math.max(-95, Math.min(95, -stepX * 2.2)) + (Math.random() - 0.5) * 28,
-                  vy: 38 + Math.random() * 44,
-                  size: 11 + Math.random() * 9,
-                  swayAmp: 38 + Math.random() * 26,
-                  life: 4.2 + Math.random() * 1.8,
+                  color: p.color,
+                  vx: clamp(-stepX * 2.1, -90, 90) + (Math.random() - 0.5) * 26,
+                  vy: 34 + Math.random() * 34,
+                  size: 20 + Math.random() * 14,
+                  swayAmp: 34 + Math.random() * 24,
+                  life: 5.0 + Math.random() * 2.2,
                   canSettle: i === 0,
+                  depthLayer: p.z >= MID_LAYER_Z_SPLIT ? 2 : 1,
+                  hitCooldown: 0.45,
                 }
               );
             }
-            if (Math.random() > 0.45) {
+            if (Math.random() > 0.45 && this.peonies.length > 0) {
               const sp = this.peonies[Math.floor(Math.random() * this.peonies.length)];
               const spt = this._localToScreen(sp.nx, sp.ny);
               this.sparkles.push({
@@ -749,34 +938,17 @@ export class BouquetCanvas {
         }
       }
 
-      // Hover spotlight & gentle pollen shimmer trail over real peonies
-      const { nx, ny } = this._screenToNorm(e.clientX, e.clientY);
-      const inside = nx >= 0.03 && nx <= 0.97 && ny >= 0.03 && ny <= 0.96;
-      let hoveredPeony = null;
-      if (inside) {
-        const { peony, dist } = this._findClosestPeony(nx, ny);
-        if (peony && dist < peony.nr * 1.45) {
-          hoveredPeony = peony;
-        }
-      }
-      for (const p of this.peonies) {
-        p.hoverTarget = p === hoveredPeony ? 1 : 0;
-      }
-
-      if (hoveredPeony) {
-        const now = performance.now();
-        if (now - this.lastShimmerAt > 65) {
-          this.lastShimmerAt = now;
-          this.sparkles.push({
-            x: e.clientX + (Math.random() - 0.5) * 14,
-            y: e.clientY + (Math.random() - 0.5) * 14,
-            vx: (Math.random() - 0.5) * 16,
-            vy: -(16 + Math.random() * 24),
-            size: 1.5 + Math.random() * 2.1,
-            age: 0,
-            life: 0.75 + Math.random() * 0.45,
-          });
-        }
+      if (hoveredPeony && now - this.lastShimmerAt > 65) {
+        this.lastShimmerAt = now;
+        this.sparkles.push({
+          x: e.clientX + (Math.random() - 0.5) * 14,
+          y: e.clientY + (Math.random() - 0.5) * 14,
+          vx: (Math.random() - 0.5) * 16,
+          vy: -(16 + Math.random() * 24),
+          size: 1.5 + Math.random() * 2.1,
+          age: 0,
+          life: 0.75 + Math.random() * 0.45,
+        });
       }
     };
 
@@ -786,12 +958,13 @@ export class BouquetCanvas {
       const holdMs = performance.now() - st.holdStart;
       this.dragState = null;
 
-      // #6 Press-and-Hold release: grand triple scent wave & lush bloom snap!
+      // #6 Press-and-Hold release: grand triple scent wave & lush color-matched petal bloom!
       if (st.inside && st.holdPeony && st.travel < 14 && holdMs >= 240) {
         const peony = st.holdPeony;
         const pt = this._localToScreen(peony.nx, peony.ny);
-        peony.swellVel += 1.45;
         peony.glow = 1.0;
+        this._nudgePeony(peony, 0, -24, 1.45, true);
+        this._releaseRestingPetalsNear(pt.x, pt.y, 0, -85, 110, peony);
         this.bounceVel += 0.34;
 
         this.fragranceRings.push(
@@ -819,12 +992,15 @@ export class BouquetCanvas {
             pt.x + (Math.random() - 0.5) * 44,
             pt.y + (Math.random() - 0.5) * 28,
             {
-              vx: (Math.random() - 0.5) * 38,
-              vy: 28 + Math.random() * 34,
-              size: 11 + Math.random() * 9,
-              swayAmp: 40 + Math.random() * 26,
-              life: 4.5 + Math.random() * 1.8,
-              canSettle: i < 2,
+              color: peony.color,
+              vx: (Math.random() - 0.5) * 46,
+              vy: 26 + Math.random() * 30,
+              size: 20 + Math.random() * 14,
+              swayAmp: 36 + Math.random() * 26,
+              life: 5.2 + Math.random() * 2.2,
+              canSettle: i < 3,
+              depthLayer: peony.z >= MID_LAYER_Z_SPLIT ? 2 : 1,
+              hitCooldown: 0.45,
             }
           );
         }
@@ -837,12 +1013,17 @@ export class BouquetCanvas {
       } else if (st.inside && st.travel > 32) {
         for (let i = 0; i < 4; i++) {
           const p = this.peonies[Math.floor(Math.random() * this.peonies.length)];
+          if (!p) continue;
           const pt = this._localToScreen(p.nx, p.ny);
+          this._nudgePeony(p, (e.clientX - st.startX) * 0.35, 10, 0.35, false);
           this._spawnSingleFallingPetal(pt.x, pt.y, {
+            color: p.color,
             vx: (e.clientX - st.startX) * 0.14 + (Math.random() - 0.5) * 20,
             vy: 30 + Math.random() * 34,
-            size: 11 + Math.random() * 8,
-            canSettle: i === 0,
+            size: 20 + Math.random() * 13,
+            canSettle: i < 2,
+            depthLayer: p.z >= MID_LAYER_Z_SPLIT ? 2 : 1,
+            hitCooldown: 0.4,
           });
         }
         this.bounceVel += 0.25;
@@ -860,7 +1041,6 @@ export class BouquetCanvas {
         this._lastMotionShake = now;
         this.tiltVel += (Math.random() > 0.5 ? 1 : -1) * 0.45;
         this.bounceVel += 0.3;
-        // Also scatter floor petals back upward on phone shake!
         this._sweepFloorPetals(
           this.width * 0.5,
           this.height - 20,
@@ -868,14 +1048,26 @@ export class BouquetCanvas {
           -140,
           this.width
         );
+        this._releaseRestingPetalsNear(
+          this.width * 0.5,
+          this.height * 0.45,
+          (Math.random() - 0.5) * 160,
+          -110,
+          this.width
+        );
         for (let i = 0; i < 4; i++) {
           const p = this.peonies[Math.floor(Math.random() * this.peonies.length)];
+          if (!p) continue;
           const pt = this._localToScreen(p.nx, p.ny);
+          this._nudgePeony(p, (Math.random() - 0.5) * 60, -18, 0.45, false);
           this._spawnSingleFallingPetal(pt.x, pt.y, {
+            color: p.color,
             vx: (Math.random() - 0.5) * 44,
-            vy: 36 + Math.random() * 42,
-            size: 11 + Math.random() * 9,
-            canSettle: i === 0,
+            vy: 34 + Math.random() * 38,
+            size: 20 + Math.random() * 14,
+            canSettle: i < 2,
+            depthLayer: p.z >= MID_LAYER_Z_SPLIT ? 2 : 1,
+            hitCooldown: 0.45,
           });
         }
       }
@@ -896,19 +1088,20 @@ export class BouquetCanvas {
     const radius = 155;
     if (dist > radius || dist < 1) return;
     const falloff = Math.pow(1 - dist / radius, 1.45) * strength;
-    // Directional breeze + gentle perpendicular swirl vortex
     const swirlX = -dy / dist;
     const swirlY = dx / dist;
     const swirlAmt = Math.hypot(this.windX, this.windY) * 0.28;
     pt.vx += (this.windX * 0.65 + swirlX * swirlAmt) * falloff * dt * 5.2;
     pt.vy += (this.windY * 0.65 + swirlY * swirlAmt) * falloff * dt * 5.2;
     if (typeof pt.vrot === 'number') {
-      pt.vrot += (this.windX * 0.008) * falloff * dt * 3;
+      pt.vrot += this.windX * 0.008 * falloff * dt * 3;
+    }
+    if (typeof pt.vpitch === 'number') {
+      pt.vpitch += Math.abs(this.windX) * 0.005 * falloff * dt * 2;
     }
   }
 
   _drawGlowAura(ctx, cx, cy, size, alpha) {
-    // #4 Soft warm candlelight breathing modulated by Nilüfer's song energy
     const e = this.audioEnergy;
     const auraR = size * (0.8 + e * 0.2);
     const g = ctx.createRadialGradient(
@@ -975,110 +1168,30 @@ export class BouquetCanvas {
   }
 
   /**
-   * Broad, soft, cupped flower petals (taç yaprak)
-   * with NO pointed leaf tip and NO central midrib vein.
+   * True photorealistic macro peony petal with smooth 3D tumbling foreshortening!
    */
-  _drawFlowerPetal(ctx, size, palette, rot, tilt, variant = 0) {
+  _drawPhotoPetal(ctx, sprite, color, size, rot, pitch, roll, flipX = false) {
     ctx.save();
     ctx.rotate(rot);
 
-    const sx = 0.72 + Math.cos(tilt) * 0.28;
-    const sy = 0.62 + Math.sin(tilt * 0.85) * 0.38;
-    ctx.scale(sx, sy);
+    const sxMag = 0.44 + 0.56 * Math.abs(Math.cos(roll));
+    const syMag = 0.40 + 0.60 * Math.abs(Math.cos(pitch));
+    const skew = Math.sin(roll) * 0.14;
+    ctx.transform(flipX ? -sxMag : sxMag, skew * 0.25, skew, syMag, 0, 0);
 
-    const g = ctx.createRadialGradient(
-      0,
-      size * 0.42,
-      size * 0.06,
-      0,
-      -size * 0.12,
-      size * 1.05
-    );
-    g.addColorStop(0, palette.claw);
-    g.addColorStop(0.46, palette.body);
-    g.addColorStop(1, palette.rim);
-
-    ctx.fillStyle = g;
-    ctx.beginPath();
-
-    if (variant === 0) {
-      ctx.moveTo(-size * 0.14, size * 0.54);
-      ctx.bezierCurveTo(
-        -size * 0.76,
-        size * 0.48,
-        -size * 1.05,
-        -size * 0.1,
-        -size * 0.72,
-        -size * 0.52
-      );
-      ctx.quadraticCurveTo(-size * 0.36, -size * 0.78, -size * 0.04, -size * 0.64);
-      ctx.quadraticCurveTo(size * 0.36, -size * 0.82, size * 0.74, -size * 0.5);
-      ctx.bezierCurveTo(
-        size * 1.04,
-        -size * 0.08,
-        size * 0.78,
-        size * 0.5,
-        size * 0.14,
-        size * 0.54
-      );
-      ctx.quadraticCurveTo(0, size * 0.62, -size * 0.14, size * 0.54);
-    } else if (variant === 1) {
-      ctx.moveTo(0, size * 0.56);
-      ctx.bezierCurveTo(
-        -size * 0.78,
-        size * 0.44,
-        -size * 0.96,
-        -size * 0.36,
-        -size * 0.44,
-        -size * 0.62
-      );
-      ctx.quadraticCurveTo(-size * 0.16, -size * 0.72, 0, -size * 0.46);
-      ctx.quadraticCurveTo(size * 0.16, -size * 0.72, size * 0.44, -size * 0.62);
-      ctx.bezierCurveTo(
-        size * 0.96,
-        -size * 0.36,
-        size * 0.78,
-        size * 0.44,
-        0,
-        size * 0.56
-      );
+    if (sprite) {
+      ctx.drawImage(sprite, -size * 0.5, -size * 0.5, size, size);
     } else {
-      ctx.moveTo(-size * 0.08, size * 0.52);
-      ctx.bezierCurveTo(
-        -size * 0.84,
-        size * 0.46,
-        -size * 0.98,
-        -size * 0.24,
-        -size * 0.38,
-        -size * 0.64
-      );
-      ctx.bezierCurveTo(
-        size * 0.12,
-        -size * 0.8,
-        size * 0.94,
-        -size * 0.42,
-        size * 0.82,
-        size * 0.18
-      );
-      ctx.bezierCurveTo(
-        size * 0.72,
-        size * 0.52,
-        size * 0.28,
-        size * 0.6,
-        -size * 0.08,
-        size * 0.52
-      );
+      const pal = FALLBACK_PETALS[color] || FALLBACK_PETALS.blush;
+      const g = ctx.createRadialGradient(0, size * 0.18, size * 0.04, 0, -size * 0.06, size * 0.45);
+      g.addColorStop(0, pal.claw);
+      g.addColorStop(0.55, pal.body);
+      g.addColorStop(1, pal.rim);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, size * 0.36, size * 0.30, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
-
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
-    ctx.lineWidth = Math.max(0.7, size * 0.055);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.arc(0, -size * 0.08, size * 0.58, Math.PI * 1.18, Math.PI * 1.82);
-    ctx.stroke();
 
     ctx.restore();
   }
@@ -1087,30 +1200,133 @@ export class BouquetCanvas {
     const ctx = this.ctx;
     for (const pt of list) {
       this._applyWindToParticle(pt, dt, windStrength);
-      // Relax softly back to gentle ambient drift velocity
       pt.vx = lerp(pt.vx, pt.baseVx, 1 - Math.exp(-1.4 * dt));
       pt.vy = lerp(pt.vy, pt.baseVy, 1 - Math.exp(-1.4 * dt));
-      pt.vrot = lerp(pt.vrot, Math.sign(pt.vrot || 1) * 0.85, 1 - Math.exp(-1.2 * dt));
+      pt.vrot = lerp(pt.vrot, Math.sign(pt.vrot || 1) * 0.72, 1 - Math.exp(-1.2 * dt));
+      pt.vpitch = lerp(pt.vpitch, 1.35, 1 - Math.exp(-1.0 * dt));
 
-      pt.x += (pt.vx + Math.sin(this.time * 0.92 + pt.phase) * pt.swayAmp) * dt;
+      const flutter = Math.sin(pt.pitch) * Math.cos(pt.roll) * 16;
+      pt.x += (pt.vx + flutter + Math.sin(this.time * 0.85 + pt.phase) * pt.swayAmp) * dt;
       pt.y += pt.vy * dt;
       pt.rot += pt.vrot * dt;
-      pt.tilt += pt.vtilt * dt;
+      pt.pitch += pt.vpitch * dt;
+      pt.roll += pt.vroll * dt;
 
-      if (pt.y > this.height + 36) {
-        pt.y = -28;
+      if (pt.y > this.height + 44) {
+        pt.y = -36;
         pt.x = Math.random() * this.width;
       }
-      if (pt.y < -60) {
-        pt.y = this.height + 24;
+      if (pt.y < -70) {
+        pt.y = this.height + 30;
       }
-      if (pt.x < -44) pt.x = this.width + 28;
-      if (pt.x > this.width + 44) pt.x = -28;
+      if (pt.x < -52) pt.x = this.width + 32;
+      if (pt.x > this.width + 52) pt.x = -32;
 
       ctx.save();
       ctx.translate(pt.x + pOffX, pt.y + pOffY);
       ctx.globalAlpha = pt.alpha * alphaScale;
-      this._drawFlowerPetal(ctx, pt.size, pt.palette, pt.rot, pt.tilt, pt.variant);
+      this._drawPhotoPetal(ctx, pt.sprite, pt.color, pt.size, pt.rot, pt.pitch, pt.roll, pt.flipX);
+      ctx.restore();
+    }
+  }
+
+  _drawSinglePeony(ctx, p, w, h, hasShadow) {
+    const scaleX = w / this.imgW;
+    const scaleY = h / this.imgH;
+    const [bx0, by0, bw, bh] = p.bbox;
+    const cxLocal = (bx0 + bw * 0.5) * scaleX - w * 0.5;
+    const cyLocal = (by0 + bh * 0.5) * scaleY - h * 0.5;
+    const dw = bw * scaleX;
+    const dh = bh * scaleY;
+
+    // True 2.5D per-bloom depth parallax shift relative to bouquet midplane (z=0.56)
+    const depthFactor = p.z - 0.56;
+    const depthShiftX = this.parallaxX * depthFactor * 1.15;
+    const depthShiftY = this.parallaxY * depthFactor * 0.95;
+
+    // Subtle organic out-of-phase wind breathing on each individual flower stem!
+    const swayBreatheX = Math.sin(this.time * 0.92 + p.phase) * 1.6 * (0.4 + p.z);
+    const swayBreatheY = Math.cos(this.time * 0.78 + p.phase * 1.3) * 1.1 * (0.4 + p.z);
+
+    const drawX = cxLocal + depthShiftX + p.ox + swayBreatheX;
+    const drawY = cyLocal + depthShiftY + p.oy + swayBreatheY;
+    const bloomS = 1 + p.swellPos * 0.20 + p.hoverGlow * 0.055 + p.holdBloom * 0.30;
+    const rot =
+      p.rotPos +
+      p.swellPos * 0.055 +
+      p.holdBloom * 0.08 +
+      Math.sin(this.time * 0.85 + p.phase) * 0.012;
+
+    ctx.save();
+    ctx.translate(drawX, drawY);
+    ctx.rotate(rot);
+    ctx.scale(bloomS, bloomS);
+
+    if (hasShadow) {
+      ctx.shadowColor = 'rgba(14, 4, 12, 0.34)';
+      ctx.shadowBlur = 12;
+      ctx.shadowOffsetX = -this.parallaxX * 0.32;
+      ctx.shadowOffsetY = 5 - this.parallaxY * 0.22;
+    }
+    ctx.drawImage(p.sprite, -dw * 0.5, -dh * 0.5, dw, dh);
+    ctx.shadowColor = 'transparent';
+
+    if (p.glow > 0.01 || p.hoverGlow > 0.02 || p.holdBloom > 0.02) {
+      const intensity = clamp01(
+        p.glow * 0.54 + p.hoverGlow * 0.20 + p.holdBloom * 0.34
+      );
+      const gr = Math.max(dw, dh) * (0.72 + p.holdBloom * 0.22);
+      ctx.globalCompositeOperation = 'lighter';
+      const gg = ctx.createRadialGradient(0, 0, gr * 0.06, 0, 0, gr);
+      gg.addColorStop(0, `rgba(255, 234, 204, ${intensity})`);
+      gg.addColorStop(0.45, `rgba(255, 190, 208, ${intensity * 0.44})`);
+      gg.addColorStop(1, 'rgba(255, 190, 208, 0)');
+      ctx.fillStyle = gg;
+      ctx.beginPath();
+      ctx.arc(0, 0, gr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+    }
+
+    ctx.restore();
+
+    // Draw any photorealistic petals physically caught & resting ON this flower!
+    for (const rp of this.restingPetals) {
+      if (rp.peony !== p) continue;
+      ctx.save();
+      ctx.translate(drawX + rp.relX, drawY + rp.relY);
+      ctx.rotate(rot * 0.65);
+      // Soft contact shadow directly on the flower surface
+      ctx.shadowColor = 'rgba(28, 8, 18, 0.36)';
+      ctx.shadowBlur = 5;
+      ctx.shadowOffsetX = 1;
+      ctx.shadowOffsetY = 2;
+      this._drawPhotoPetal(ctx, rp.sprite, rp.color, rp.size, rp.rot, 0.35, 0.22, rp.flipX);
+      ctx.restore();
+    }
+
+    // Store live world screen coordinates for exact petal <-> bloom collision!
+    const { cx, cy, rot: bRot, scale: bScale } = this.lastRect;
+    const perspX = 1 - Math.abs(this.parallaxX) * 0.0012;
+    const cos = Math.cos(bRot);
+    const sin = Math.sin(bRot);
+    const sx = drawX * bScale * perspX;
+    const sy = drawY * bScale;
+    p.screenX = cx + sx * cos - sy * sin;
+    p.screenY = cy + sx * sin + sy * cos;
+    p.screenR = Math.max(dw, dh) * 0.5 * bScale * bloomS;
+  }
+
+  _drawFallingPetalsByLayer(ctx, targetLayer) {
+    for (const bp of this.fallingPetals) {
+      if (bp.depthLayer !== targetLayer) continue;
+      const lifeRatio = clamp01(1 - bp.age / bp.life);
+      const fade = lifeRatio < 0.18 ? lifeRatio / 0.18 : 1;
+      const layerAlpha = targetLayer === 0 ? 0.58 : targetLayer === 1 ? 0.88 : 0.98;
+      ctx.save();
+      ctx.translate(bp.x, bp.y);
+      ctx.globalAlpha = fade * layerAlpha;
+      this._drawPhotoPetal(ctx, bp.sprite, bp.color, bp.size, bp.rot, bp.pitch, bp.roll, bp.flipX);
       ctx.restore();
     }
   }
@@ -1140,7 +1356,6 @@ export class BouquetCanvas {
     this.parallaxX = lerp(this.parallaxX, combinedPX, smooth);
     this.parallaxY = lerp(this.parallaxY, combinedPY, smooth);
 
-    // Notify main.js for subtle 2.5D corner Polaroid parallax
     this.onParallaxUpdate({ px: this.parallaxX * 0.45, py: this.parallaxY * 0.45 });
 
     // Tactile whole-bouquet springs
@@ -1153,7 +1368,7 @@ export class BouquetCanvas {
       this.dragOffsetY = lerp(this.dragOffsetY, 0, smooth);
     }
 
-    // #6 Press-and-hold peony blooming progression
+    // #6 Per-peony independent stem flex, nod & swell spring integration
     const now = performance.now();
     const holdingPeony =
       this.dragState &&
@@ -1164,6 +1379,12 @@ export class BouquetCanvas {
         : null;
 
     for (const p of this.peonies) {
+      p.ovx += (-48 * p.ox - 6.2 * p.ovx) * dt;
+      p.ovy += (-48 * p.oy - 6.2 * p.ovy) * dt;
+      p.ox += p.ovx * dt;
+      p.oy += p.ovy * dt;
+      p.rotVel += (-36 * p.rotPos - 5.2 * p.rotVel) * dt;
+      p.rotPos += p.rotVel * dt;
       p.swellVel += (-34 * p.swellPos - 4.6 * p.swellVel) * dt;
       p.swellPos += p.swellVel * dt;
       p.glow = Math.max(0, p.glow - dt * 0.95);
@@ -1190,6 +1411,118 @@ export class BouquetCanvas {
       }
     }
 
+    // Update falling petal physics & TRUE bouquet-object <-> petal collisions!
+    const floorLineY = this.height - 22;
+    for (let i = this.fallingPetals.length - 1; i >= 0; i--) {
+      const bp = this.fallingPetals[i];
+      bp.age += dt;
+      if (bp.hitCooldown > 0) bp.hitCooldown -= dt;
+      this._applyWindToParticle(bp, dt, 1.15);
+
+      // Weightless silk aerodynamics: gentle drag + lift coupled to pitch/roll tumble
+      bp.vx *= Math.pow(0.50, dt);
+      if (bp.vy < 36) bp.vy += 96 * dt;
+      if (bp.vy > 76) bp.vy = lerp(bp.vy, 64, 1 - Math.exp(-2.2 * dt));
+
+      const flutterX = Math.sin(bp.pitch) * Math.cos(bp.roll) * 22 * dt;
+      const sway = Math.sin(this.time * 1.32 + bp.phase) * bp.swayAmp * dt;
+      bp.x += bp.vx * dt + sway + flutterX;
+      bp.y += bp.vy * dt;
+      bp.rot += bp.vrot * dt;
+      bp.pitch += bp.vpitch * dt;
+      bp.roll += bp.vroll * dt;
+
+      // Test physical collision against live depth-sorted peony blooms!
+      let caught = false;
+      if (
+        this.blooming &&
+        this.layersReady &&
+        bp.depthLayer >= 1 &&
+        bp.vy > 12 &&
+        bp.age > 0.28 &&
+        bp.hitCooldown <= 0
+      ) {
+        for (let j = this.peonies.length - 1; j >= 0; j--) {
+          const p = this.peonies[j];
+          const dx = bp.x - p.screenX;
+          const dy = bp.y - p.screenY;
+          const hitR = p.screenR * 0.76;
+          const dist = Math.hypot(dx, dy);
+          if (dist < hitR && dist > 0.01) {
+            // Physically bob that real flower!
+            this._nudgePeony(p, bp.vx * 0.08, Math.min(28, bp.vy * 0.25), 0.16, false);
+
+            // Check if upper dome gently catches & holds the falling petal
+            const onThis = this.restingPetals.filter((r) => r.peony === p).length;
+            if (
+              bp.y < p.screenY + p.screenR * 0.15 &&
+              this.restingPetals.length < MAX_RESTING_PETALS &&
+              onThis < MAX_RESTING_PER_PEONY &&
+              Math.random() < 0.30
+            ) {
+              this.restingPetals.push({
+                peony: p,
+                relX: clamp(dx, -p.screenR * 0.55, p.screenR * 0.55),
+                relY: clamp(dy, -p.screenR * 0.52, p.screenR * 0.25),
+                rot: bp.rot,
+                size: Math.min(26, bp.size * 0.88),
+                sprite: bp.sprite,
+                color: bp.color,
+                flipX: bp.flipX,
+                age: 0,
+              });
+              this.fallingPetals.splice(i, 1);
+              caught = true;
+            } else {
+              // Curved silky deflection off the peony's dome normal!
+              const nx = dx / dist;
+              const ny = dy / dist;
+              const spd = Math.max(46, Math.hypot(bp.vx, bp.vy));
+              bp.x = p.screenX + nx * (hitR + 2);
+              bp.y = p.screenY + ny * (hitR + 2);
+              bp.vx = nx * spd * 0.85 - ny * (Math.random() > 0.5 ? 24 : -24);
+              bp.vy = Math.max(-18, ny * spd * 0.55 + 18);
+              bp.vrot += (Math.random() - 0.5) * 2.6;
+              bp.vpitch += 1.2;
+              bp.hitCooldown = 0.45;
+            }
+            break;
+          }
+        }
+      }
+      if (caught) continue;
+
+      // Gently settle eligible petals onto the bottom floor bed
+      if (
+        bp.canSettle &&
+        bp.vy > 0 &&
+        bp.y >= floorLineY - Math.random() * 18 &&
+        this.floorPetals.length < MAX_FLOOR_PETALS
+      ) {
+        this.fallingPetals.splice(i, 1);
+        this.floorPetals.push({
+          x: clamp(bp.x, 18, this.width - 18),
+          y: floorLineY - Math.random() * 20,
+          rot: bp.rot,
+          size: bp.size,
+          color: bp.color,
+          sprite: bp.sprite,
+          flipX: bp.flipX,
+          age: 0,
+        });
+        continue;
+      }
+
+      if (bp.age > bp.life || bp.y > this.height + 58) {
+        this.fallingPetals.splice(i, 1);
+      }
+    }
+
+    // Age resting petals lightly (stay until wind/tap/shake releases them)
+    for (const rp of this.restingPetals) {
+      rp.age += dt;
+    }
+
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.width, this.height);
 
@@ -1212,29 +1545,34 @@ export class BouquetCanvas {
     const auraAlpha = this.blooming ? clamp01(this.bloomTime / 0.95) * 0.94 : 0.28;
     this._drawGlowAura(ctx, auraX, auraY, this.drawH, auraAlpha);
 
-    // 3. Back-layer drifting taç yaprak (0.72x parallax)
+    // 3. Back-layer drifting photorealistic petals (Layer 0)
     this._updateAmbientPetalList(
       this.backPetals,
       dt,
-      this.blooming ? 0.92 : 0.44,
+      this.blooming ? 0.90 : 0.44,
       0.45,
       this.parallaxX * 0.72,
       this.parallaxY * 0.72
     );
+    this._drawFallingPetalsByLayer(ctx, 0);
 
-    // 4. Settled sweepable floor petal bed (gentle romantic floor accent)
+    // 4. Settled sweepable floor petal bed with perspective foreshortening & contact shadow
     for (let i = 0; i < this.floorPetals.length; i++) {
       const fp = this.floorPetals[i];
       fp.age += dt;
       ctx.save();
       ctx.translate(fp.x + this.parallaxX * 0.9, fp.y);
-      ctx.scale(1.1, 0.42);
-      ctx.globalAlpha = 0.62;
-      this._drawFlowerPetal(ctx, fp.size, fp.palette, fp.rot, 0.2, fp.variant);
+      ctx.fillStyle = 'rgba(10, 2, 10, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(0, 3, fp.size * 0.38, fp.size * 0.14, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.scale(1.06, 0.46);
+      ctx.globalAlpha = 0.88;
+      this._drawPhotoPetal(ctx, fp.sprite, fp.color, fp.size, fp.rot, 0.18, 0.14, fp.flipX);
       ctx.restore();
     }
 
-    // 5. Living peony bouquet (1.0x parallax + subtle 2.5D foreshortening & opposite shadow)
+    // 5. Living 12-Bloom Photorealistic Peony Bouquet WITH Mid-Bouquet Petal Layer (Layer 1)!
     const cx = this.anchorX + this.parallaxX + this.dragOffsetX;
     const cy = this.anchorY + this.parallaxY + this.dragOffsetY;
 
@@ -1251,7 +1589,6 @@ export class BouquetCanvas {
           Math.sin(this.time * 1.05) * 0.007 +
           this.audioEnergy * 0.012 +
           this.bouncePos * 0.08);
-      // Subtle 2.5D perspective squeeze when tilted horizontally
       const perspX = 1 - Math.abs(this.parallaxX) * 0.0012;
 
       const w = this.drawH * this.imgAspect;
@@ -1266,62 +1603,59 @@ export class BouquetCanvas {
         scale: breathScale,
       };
 
-      ctx.save();
-      ctx.translate(cx, cy + floatY);
-      ctx.rotate(swayRot);
-      ctx.scale(breathScale * perspX, breathScale);
-      ctx.globalAlpha = clamp01(enterP * 1.35);
+      if (this.layersReady && this.baseImg) {
+        // 5a. Base foliage & wrap + back-layer peonies (z < 0.72)
+        ctx.save();
+        ctx.translate(cx, cy + floatY);
+        ctx.rotate(swayRot);
+        ctx.scale(breathScale * perspX, breathScale);
+        ctx.globalAlpha = clamp01(enterP * 1.35);
 
-      // Opposite-offset dynamic depth drop shadow
-      ctx.shadowColor = 'rgba(10, 2, 10, 0.56)';
-      ctx.shadowBlur = 40;
-      ctx.shadowOffsetX = -this.parallaxX * 0.55;
-      ctx.shadowOffsetY = 18 - this.parallaxY * 0.4;
-      ctx.drawImage(this.img, -w * 0.5, -h * 0.5, w, h);
-      ctx.shadowColor = 'transparent';
+        ctx.shadowColor = 'rgba(10, 2, 10, 0.56)';
+        ctx.shadowBlur = 40;
+        ctx.shadowOffsetX = -this.parallaxX * 0.55;
+        ctx.shadowOffsetY = 18 - this.parallaxY * 0.4;
+        ctx.drawImage(this.baseImg, -w * 0.5, -h * 0.5, w, h);
+        ctx.shadowColor = 'transparent';
 
-      // Draw alive, swelling, glowing individual peonies directly over the bouquet!
-      for (const p of this.peonies) {
-        const totalSwell = p.swellPos * 0.21 + p.hoverGlow * 0.055 + p.holdBloom * 0.32;
-        const activeSwell = Math.abs(totalSwell) > 0.004;
-        const activeGlow = p.glow > 0.01 || p.hoverGlow > 0.02 || p.holdBloom > 0.02;
-        if (!activeSwell && !activeGlow) continue;
-
-        const px = (p.nx - 0.5) * w;
-        const py = (p.ny - 0.5) * h;
-
-        if (p.sprite && activeSwell) {
-          const sw = p.spriteFracW * w;
-          const sh = p.spriteFracH * h;
-          const bloomS = 1 + totalSwell;
-          ctx.save();
-          ctx.translate(px, py);
-          ctx.rotate(p.swellPos * 0.065 + p.holdBloom * 0.09);
-          ctx.scale(bloomS, bloomS);
-          ctx.drawImage(p.sprite, -sw * 0.5, -sh * 0.5, sw, sh);
-          ctx.restore();
+        for (const p of this.peonies) {
+          if (p.z < MID_LAYER_Z_SPLIT) {
+            this._drawSinglePeony(ctx, p, w, h, p.z >= 0.65);
+          }
         }
+        ctx.restore();
 
-        if (activeGlow) {
-          const intensity = clamp01(
-            p.glow * 0.58 + p.hoverGlow * 0.22 + p.holdBloom * 0.36
-          );
-          const gr = p.nr * w * (1.75 + p.holdBloom * 0.45);
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          const gg = ctx.createRadialGradient(px, py, gr * 0.06, px, py, gr);
-          gg.addColorStop(0, `rgba(255, 234, 204, ${intensity})`);
-          gg.addColorStop(0.42, `rgba(255, 190, 208, ${intensity * 0.48})`);
-          gg.addColorStop(1, 'rgba(255, 190, 208, 0)');
-          ctx.fillStyle = gg;
-          ctx.beginPath();
-          ctx.arc(px, py, gr, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
+        // 5b. MID-BOUQUET falling petals (Layer 1) drift BETWEEN real back & front peonies!
+        this._drawFallingPetalsByLayer(ctx, 1);
+
+        // 5c. Front hero peonies (z >= 0.72) with soft dynamic contact shadows
+        ctx.save();
+        ctx.translate(cx, cy + floatY);
+        ctx.rotate(swayRot);
+        ctx.scale(breathScale * perspX, breathScale);
+        ctx.globalAlpha = clamp01(enterP * 1.35);
+
+        for (const p of this.peonies) {
+          if (p.z >= MID_LAYER_Z_SPLIT) {
+            this._drawSinglePeony(ctx, p, w, h, true);
+          }
         }
+        ctx.restore();
+      } else {
+        // Seamless single-image fallback before layered assets finish loading
+        ctx.save();
+        ctx.translate(cx, cy + floatY);
+        ctx.rotate(swayRot);
+        ctx.scale(breathScale * perspX, breathScale);
+        ctx.globalAlpha = clamp01(enterP * 1.35);
+        ctx.shadowColor = 'rgba(10, 2, 10, 0.56)';
+        ctx.shadowBlur = 40;
+        ctx.shadowOffsetX = -this.parallaxX * 0.55;
+        ctx.shadowOffsetY = 18 - this.parallaxY * 0.4;
+        ctx.drawImage(this.img, -w * 0.5, -h * 0.5, w, h);
+        ctx.restore();
+        this._drawFallingPetalsByLayer(ctx, 1);
       }
-
-      ctx.restore();
 
       const noteScreen = this._localToScreen(NOTE_ANCHOR_NORM.nx, NOTE_ANCHOR_NORM.ny);
       this.onNoteAnchorUpdate({
@@ -1331,6 +1665,7 @@ export class BouquetCanvas {
         visible: enterP > 0.42,
       });
     } else {
+      this._drawFallingPetalsByLayer(ctx, 1);
       this.onNoteAnchorUpdate({ x: 0, y: 0, rotDeg: 0, visible: false });
     }
 
@@ -1356,68 +1691,18 @@ export class BouquetCanvas {
       ctx.restore();
     }
 
-    // 7. Foreground drifting taç yaprak (1.48x parallax + full wind field)
+    // 7. Foreground drifting & falling photorealistic petals (Layer 2)
     this._updateAmbientPetalList(
       this.frontPetals,
       dt,
-      this.blooming ? 1.0 : 0.4,
+      this.blooming ? 1.0 : 0.44,
       1.05,
       this.parallaxX * 0.48,
       this.parallaxY * 0.48
     );
+    this._drawFallingPetalsByLayer(ctx, 2);
 
-    // 8. Opening-cascade, detached, shower & heart-finale taç yaprak
-    const floorLineY = this.height - 20;
-    for (let i = this.fallingPetals.length - 1; i >= 0; i--) {
-      const bp = this.fallingPetals[i];
-      bp.age += dt;
-      this._applyWindToParticle(bp, dt, 1.15);
-      // Soft air drag on strong wind kicks while keeping natural downward fall
-      bp.vx *= Math.pow(0.55, dt);
-      if (bp.vy < 42) bp.vy += 120 * dt;
-
-      const sway = Math.sin(this.time * 1.45 + bp.phase) * bp.swayAmp * dt;
-      bp.x += bp.vx * dt + sway;
-      bp.y += bp.vy * dt;
-      bp.rot += bp.vrot * dt;
-      bp.tilt += bp.vtilt * dt;
-
-      // Gently settle eligible petals onto the bottom floor bed
-      if (
-        bp.canSettle &&
-        bp.vy > 0 &&
-        bp.y >= floorLineY - Math.random() * 18 &&
-        this.floorPetals.length < MAX_FLOOR_PETALS
-      ) {
-        this.fallingPetals.splice(i, 1);
-        this.floorPetals.push({
-          x: Math.max(18, Math.min(this.width - 18, bp.x)),
-          y: floorLineY - Math.random() * 20,
-          rot: bp.rot,
-          size: bp.size,
-          variant: bp.variant,
-          palette: bp.palette,
-          age: 0,
-        });
-        continue;
-      }
-
-      if (bp.age >= bp.life || bp.y > this.height + 64) {
-        this.fallingPetals.splice(i, 1);
-        continue;
-      }
-
-      const t = bp.age / bp.life;
-      const fadeIn = clamp01(bp.age / 0.25);
-      const fadeOut = t > 0.72 ? 1 - (t - 0.72) / 0.28 : 1;
-      ctx.save();
-      ctx.translate(bp.x + this.parallaxX * 0.35, bp.y + this.parallaxY * 0.35);
-      ctx.globalAlpha = fadeIn * clamp01(fadeOut) * 0.94;
-      this._drawFlowerPetal(ctx, bp.size, bp.palette, bp.rot, bp.tilt, bp.variant);
-      ctx.restore();
-    }
-
-    // 9. Golden stardust / rising floral scent motes (wind-responsive!)
+    // 8. Golden pollen & seal sparkles
     for (let i = this.sparkles.length - 1; i >= 0; i--) {
       const sp = this.sparkles[i];
       sp.age += dt;
@@ -1425,40 +1710,17 @@ export class BouquetCanvas {
         this.sparkles.splice(i, 1);
         continue;
       }
-      this._applyWindToParticle(sp, dt, 0.75);
       sp.x += sp.vx * dt;
       sp.y += sp.vy * dt;
       const t = sp.age / sp.life;
-      const a = 1 - t;
+      const a = Math.sin(t * Math.PI);
       ctx.save();
-      ctx.translate(sp.x, sp.y);
-      ctx.globalAlpha = a;
-      ctx.fillStyle = '#ffe9be';
+      ctx.globalAlpha = a * 0.9;
+      ctx.fillStyle = '#fff0d4';
       ctx.beginPath();
-      const s = sp.size * (1 - t * 0.35);
-      ctx.moveTo(0, -s * 2);
-      ctx.lineTo(s * 0.45, -s * 0.45);
-      ctx.lineTo(s * 2, 0);
-      ctx.lineTo(s * 0.45, s * 0.45);
-      ctx.lineTo(0, s * 2);
-      ctx.lineTo(-s * 0.45, s * 0.45);
-      ctx.lineTo(-s * 2, 0);
-      ctx.lineTo(-s * 0.45, -s * 0.45);
-      ctx.closePath();
+      ctx.arc(sp.x, sp.y, sp.size * (1 - t * 0.35), 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
-    }
-  }
-
-  dispose() {
-    cancelAnimationFrame(this._raf);
-    window.removeEventListener('resize', this._onResize);
-    this.canvas.removeEventListener('pointerdown', this._onPointerDown);
-    window.removeEventListener('pointermove', this._onMove);
-    window.removeEventListener('pointerup', this._onPointerUp);
-    window.removeEventListener('pointercancel', this._onPointerUp);
-    if (this._onDeviceMotion) {
-      window.removeEventListener('devicemotion', this._onDeviceMotion);
     }
   }
 }
