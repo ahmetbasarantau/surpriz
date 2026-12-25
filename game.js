@@ -1031,7 +1031,7 @@ export class AhmetGame {
     requestAnimationFrame(() => {
       this.speechEl.classList.add('is-visible');
     });
-    this.speechTimer = 2.2;
+    this.speechTimer = clamp(1.8 + String(text).length * 0.045, 2.7, 4.6);
   }
 
   _applyDamage(amount) {
