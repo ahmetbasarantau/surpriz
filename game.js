@@ -171,98 +171,111 @@ const KO_LOOP = [
 
 const QUOTES = {
   slap: [
-    'Ayy tamam hak ettim!',
-    'Yavaş vur be canım 😭',
-    'Yine ne yaptım ya?!',
-    'Tamam suçluyum sustum!',
-    'Aferin stres attın mı?',
+    'Dur len yavaş',
+    'Naptım yaaa',
+    'Daha sert vuramıyon mu',
+    'Böyle ölmem füze at',
+    'Senin pamuk ellerin acıtmaz ki',
   ],
   nose: [
-    'BURNUM!! Kırıldı galiba 😭',
-    'Off burnum kanadı ya!',
-    'Tam ortadan indirdin!',
+    'Al kırdın kırdıııın',
+    'Ben burnunu öpüyom sen burnumu kırıyon',
+    'Kanıyo kanıyoo sarsana',
   ],
   eye: [
-    'Gözüm morardı kesin...',
-    'Ayy gözümü göremedim!',
-    'Çift görüyorum şu an!',
+    'Miyop +5 oldum',
+    'İstersen oy gözlerimi, seni göremeyeceğime yanarım',
+    'Gözlüğümü de değiştircen dimi',
   ],
   chin: [
-    'APARKAT MI ATTIN?!',
-    'Çenem kaydı resmen!',
-    'Dudağım patladı ya 😵',
+    'Kırdın kemiciklerimi',
+    'Çeğeme vu ma kouşamam',
+    'Acımadı kiii acımadı kiii',
   ],
   beg: [
-    'Nolur vurma artık 🥺',
-    'Tamam pes, barışalım mı?',
+    'Osursan ölcem yapma canım azzz',
+    'Kollarında ölüyorum o bana yeter',
+    'Ah şu ekrandan çıkabilsem de her yumruğa bi öpücük kondursam',
   ],
   combo: [
-    'DUR Bİ NEFES ALAYIM!!',
-    'Yeter pes ediyorum 😂',
-    'İMDAT MELİKE ÇILDIRDI!',
+    'Yavaş gaç tane vuruyonn',
+    'Ahmoşcana vurma',
+    'Böyle adam dövmeyi nerde öğrendin meloşko minnoşko',
   ],
   water: [
-    'SU BUZ GİBİ YA!!',
-    'İslerim yıkandı bari 💦',
-    'Saçım bozuldu ya!',
+    'Tükürdün mü senn',
+    'Hadi gel duşa 😉',
+    'Beni yıka!',
+    'Islandım 🥵🫠',
   ],
   slipper: [
-    'Terlik yasaktı!! 🩴',
-    'Anne modu açıldı...',
-    'Vay tam isabet!',
+    'Abaovv o ne gızzz devetabanı gibi',
+    'Şaka şakaa 37msin tini mini hanım',
+    'Tıq Tıq hanım hara vurusan bele',
   ],
   pillow: [
-    'Yastık acıtmadı ki eheh',
-    'Bir daha at yumuşacıktı!',
-    'Her yer tüy oldu ya!',
+    'Elin kadar yumuşak değil 🥰',
+    'Acımadı kiii',
+    'Bi gelim göstercem yastık savaşını',
   ],
   tomato: [
-    'Domates lekesi çıkmaz şimdi!',
-    'Salça mı yapıyosun beni 🍅',
-    'Yıka beni bari!',
+    'Salçalandıım da duuruldum',
+    'Sen yıkıcaksan att',
   ],
   plush: [
-    'Aww bu çok tatlıydı 🥺',
-    'Peluşla dövülünce geçiyo!',
-    'Geri atmam, benim oldu ❤️',
+    'Kıyamadın mı hanımm',
   ],
   missile: [
-    'FÜZE YASAKTI YA!! 🚀😵',
-    'KÜL OLDUM RESMEN 💀',
-    "NATO'YA ŞİKAYET EDİCEM!",
-    'SU AT SU YANIYORUM!! 🔥',
+    'Oha ciddi deildim',
+    'öhöhöhöööö',
+    'Essssaaaleeeetü vessselaaamu aleykkk',
   ],
   pinch: [
-    'Yanağımı bırak gıdıklanıyorum 😂',
-    'Ayy uzadı yanağım!',
-    'Teyze gibi sıkma ya!',
+    'Hanimiş de hanimişşş',
+    'Meloşunun tatlışı',
+    'Ay dur gıdıklanıyomm',
+    'Cimcirmeseneee',
   ],
   heal: [
-    'Öpünce hemen geçti 🥺',
-    'Oh mis gibi oldum 💕',
-    'Yara bandı yakıştı mı?',
+    'Öptün geçtiii',
+    'Oh oh suyundan da',
+    'Öp öp öp dooyaamaadımmm',
+    'Aşk şarabı bu içen ölmez',
+    'Du bende öpimm',
   ],
   ko: [
-    'Tamam pes ettim, affet beni 🥺',
-    'Işıklar söndü galiba... 😵',
-    'Bayıldım, su dökme sakın...',
+    'Senin elinden ya gıkım çıkmaz',
+    'Aşk yolunda öldü yazsınlar',
+    'Beni köyümün yağmurlarında yıkasnlar',
   ],
   tooth: [
-    'DİŞİM KIRILDI!! 🦷😭',
-    'ÖN DİŞİM DÜŞTÜ YA!!',
-    'AĞZIMDA DİŞ KALMADI!! 😭',
+    'Dentist yok mu dentiiissttt lülülüüüü',
+    'İmplantı sen mi takçannnnnn',
+    'At çantana labda kullanırsın',
+    'Molar premolar nerde bal dudaklarr',
   ],
   toothFixed: [
-    'Oh be dişim yerine oturdu! ✨',
-    'Japon yapıştırıcısı mı sürdün?! 🦷✨',
-    'Yapıştırdın resmen, sağ ol 😂',
-    'Gülüşüm geri geldi sonunda 😁',
+    'Oha böyle oluyo muydu',
+    'Elin de hafifmiş dentist civanım',
+    'Eline sağlık ustam',
+    'Oturmadı bidaa tak',
+    'Çokiyi oldu hepsini söküp baştan takkk',
+    'Az bali sürüver düşmesin tekrar',
   ],
   pinchShake: [
-    'Ayy yanağım koptu ya! 😂',
-    'Bırak kızardım resmen!',
-    'Teyze gibi sıkma ya!',
-    'Tamam tamam seviyorum bırak 😂',
+    'Koparcan koparcaann',
+    'Seviyorummm seni delicesineee',
+    'Bebekin miyimmm',
+    'Çok özledim çokkk',
+  ],
+  idleTaunt: [
+    'Melodikaaa',
+    'Vursana hadi yemiyo mu',
+    'Sen bana 10 kere vur ben 1 kere vurim',
+  ],
+  chestPinch: [
+    'Mihrim yok ki hatun 🤭',
+    'Huylandım ayol',
   ],
 };
 
@@ -343,12 +356,15 @@ export class AhmetGame {
     this.layerCanvas.height = 510;
     this.lCtx = this.layerCanvas.getContext('2d');
 
-    // Sprite layers: clean + AI-inpainted dmg1, dmg2, soot + photorealistic fx-tomato
+    // Sprite layers: clean + AI-inpainted dmg1, dmg2, soot + photorealistic FX decals
     this.sprites = {};
     this.dmg1 = {};
     this.dmg2 = {};
     this.soot = {};
     this.fxTomato = null;
+    this.fxBandAid = null;
+    this.fxKiss = null;
+    this.kissSlotIdx = 0;
     this.landmarks = {};
 
     this.spritesReady = false;
@@ -395,6 +411,7 @@ export class AhmetGame {
     this.dizzyIdx = 0;
     this.dizzyTimer = 0;
     this.idleActionTimer = 2.2;
+    this.idleTauntTimer = 6.2;
     this.heavyHitTimer = 0;
     this.blastTimer = 0;
     this.blastFlash = 0;
@@ -498,7 +515,7 @@ export class AhmetGame {
       const phase1DmgKeys = ['idle', 'slap-left-2', 'slap-right-2', 'ko-1', 'ko-2'];
       const phase1DmgSet = new Set(phase1DmgKeys);
 
-      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=16')
+      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=18')
         .then((r) => (r.ok ? r.json() : {}))
         .then((d) => {
           this.landmarks = d;
@@ -507,17 +524,25 @@ export class AhmetGame {
           this.landmarks = {};
         });
 
-      const tomPromise = this._loadImg('./assets/ahmet/fx-tomato.webp?v=16', null, '').then((im) => {
+      const tomPromise = this._loadImg('./assets/ahmet/fx-tomato.webp?v=18', null, '').then((im) => {
         this.fxTomato = im;
+      });
+      const baPromise = this._loadImg('./assets/ahmet/fx-bandaid.webp?v=18', null, '').then((im) => {
+        this.fxBandAid = im;
+      });
+      const kissPromise = this._loadImg('./assets/ahmet/fx-kiss.webp?v=18', null, '').then((im) => {
+        this.fxKiss = im;
       });
 
       await Promise.all([
         lmkPromise,
         tomPromise,
-        ...CORE_FRAMES.map((n) => this._loadImg(`./assets/ahmet/${n}.webp?v=16`, this.sprites, n)),
-        ...phase1DmgKeys.map((n) => this._loadImg(`./assets/ahmet/dmg1/${n}.webp?v=16`, this.dmg1, n)),
-        ...phase1DmgKeys.map((n) => this._loadImg(`./assets/ahmet/dmg2/${n}.webp?v=16`, this.dmg2, n)),
-        this._loadImg('./assets/ahmet/soot/idle.webp?v=16', this.soot, 'idle'),
+        baPromise,
+        kissPromise,
+        ...CORE_FRAMES.map((n) => this._loadImg(`./assets/ahmet/${n}.webp?v=18`, this.sprites, n)),
+        ...phase1DmgKeys.map((n) => this._loadImg(`./assets/ahmet/dmg1/${n}.webp?v=18`, this.dmg1, n)),
+        ...phase1DmgKeys.map((n) => this._loadImg(`./assets/ahmet/dmg2/${n}.webp?v=18`, this.dmg2, n)),
+        this._loadImg('./assets/ahmet/soot/idle.webp?v=18', this.soot, 'idle'),
       ]);
 
       this.spritesReady = true;
@@ -525,15 +550,15 @@ export class AhmetGame {
 
       // Phase 2: stream remaining clean frames + all dmg1, dmg2, soot overlays in background
       Promise.all([
-        ...EXTRA_FRAMES.map((n) => this._loadImg(`./assets/ahmet/${n}.webp?v=16`, this.sprites, n)),
+        ...EXTRA_FRAMES.map((n) => this._loadImg(`./assets/ahmet/${n}.webp?v=18`, this.sprites, n)),
         ...ALL_FRAMES.filter((n) => !phase1DmgSet.has(n)).map((n) =>
-          this._loadImg(`./assets/ahmet/dmg1/${n}.webp?v=16`, this.dmg1, n)
+          this._loadImg(`./assets/ahmet/dmg1/${n}.webp?v=18`, this.dmg1, n)
         ),
         ...ALL_FRAMES.filter((n) => !phase1DmgSet.has(n)).map((n) =>
-          this._loadImg(`./assets/ahmet/dmg2/${n}.webp?v=16`, this.dmg2, n)
+          this._loadImg(`./assets/ahmet/dmg2/${n}.webp?v=18`, this.dmg2, n)
         ),
         ...ALL_FRAMES.filter((n) => n !== 'idle').map((n) =>
-          this._loadImg(`./assets/ahmet/soot/${n}.webp?v=16`, this.soot, n)
+          this._loadImg(`./assets/ahmet/soot/${n}.webp?v=18`, this.soot, n)
         ),
       ]).catch(() => {});
     })();
@@ -557,7 +582,8 @@ export class AhmetGame {
 
     await this._loadSprites();
     if (this.hp > 0) {
-      this._say('Dokun, kaydır veya füze at 😅', true);
+      this.idleTauntTimer = 6.5 + Math.random() * 3.5;
+      this._say('Vur, kır, parçala hatunum', true);
     }
   }
 
@@ -609,6 +635,10 @@ export class AhmetGame {
         }
       }
     }
+  }
+
+  _isChestUV(uv) {
+    return uv.v >= 0.70 && uv.v <= 1.02 && uv.u >= 0.14 && uv.u <= 0.86;
   }
 
   _getMouthScreenPos() {
@@ -690,6 +720,7 @@ export class AhmetGame {
           if (!this.ko) {
             this.animQueue = [];
             this.idleActionTimer = 1.6;
+            this.idleTauntTimer = 6.5 + Math.random() * 3.5;
             this._transitionTo('surprised-2', 110);
           }
           return;
@@ -701,6 +732,7 @@ export class AhmetGame {
         const uv = this._screenToUV(x, y);
         if (uv.u >= -0.05 && uv.u <= 1.05 && uv.v >= -0.05 && uv.v <= 1.05) {
           const side = uv.u < 0.5 ? 'left' : 'right';
+          const onChest = this._isChestUV(uv);
           this.pinch = {
             startX: x,
             startY: y,
@@ -709,14 +741,22 @@ export class AhmetGame {
             lastX: x,
             lastY: y,
             u: clamp(uv.u, 0.12, 0.88),
-            v: clamp(uv.v, 0.18, 0.78),
+            v: clamp(uv.v, 0.18, 0.96),
             side,
             shakeAccum: 0,
+            onChest,
+            chestAccum: 0,
           };
           this.animQueue = [];
           this.idleActionTimer = 1.6;
-          this._transitionTo(side === 'left' ? 'pinch-left' : 'pinch-right', 110);
-          this._say(pickRandom(QUOTES.pinch));
+          this.idleTauntTimer = 6.5 + Math.random() * 3.5;
+          if (onChest) {
+            this._transitionTo('nervous', 110);
+            this._say(pickRandom(QUOTES.chestPinch), true);
+          } else {
+            this._transitionTo(side === 'left' ? 'pinch-left' : 'pinch-right', 110);
+            this._say(pickRandom(QUOTES.pinch));
+          }
           this._playVoiceSlot('pinch');
         }
         return;
@@ -756,6 +796,31 @@ export class AhmetGame {
         this.pinch.curX = e.clientX;
         this.pinch.curY = e.clientY;
         this.idleActionTimer = Math.max(this.idleActionTimer, 1.5);
+        this.idleTauntTimer = Math.max(this.idleTauntTimer, 4.5);
+
+        const curUv = this._screenToUV(e.clientX, e.clientY);
+        const inChest = this._isChestUV(curUv);
+
+        if (inChest) {
+          if (!this.pinch.onChest) {
+            this.pinch.onChest = true;
+            this.pinch.chestAccum = 0;
+            this._transitionTo('nervous', 120);
+            this.recoilVx += (Math.random() - 0.5) * 90;
+            this._say(pickRandom(QUOTES.chestPinch), true);
+          } else {
+            this.pinch.chestAccum += stepDist;
+            if (this.pinch.chestAccum > 105) {
+              this.pinch.chestAccum = 0;
+              this.recoilVx += (Math.random() - 0.5) * 85;
+              this._say(pickRandom(QUOTES.chestPinch), true);
+            }
+          }
+          return;
+        } else if (this.pinch.onChest) {
+          this.pinch.onChest = false;
+          this._transitionTo(curUv.u < 0.5 ? 'pinch-left' : 'pinch-right', 120);
+        }
 
         if (this.pinch.shakeAccum > 165) {
           this.pinch.shakeAccum = 0;
@@ -1026,6 +1091,7 @@ export class AhmetGame {
   }
 
   _executeStrike({ x, y, kind, dirX, dirY, heavy }) {
+    this.idleTauntTimer = 6.0 + Math.random() * 4.0;
     const uv = this._screenToUV(x, y);
     const zone = this._detectHitZone(uv);
 
@@ -1304,11 +1370,12 @@ export class AhmetGame {
       this._playAnim('relief', true);
       this._say(pickRandom(QUOTES.toothFixed), true);
     } else {
-      this._say('Baygınken dişimi taktın ya 😂', true);
+      this._say(pickRandom(QUOTES.toothFixed), true);
     }
   }
 
   launchWater() {
+    this.idleTauntTimer = 6.0 + Math.random() * 4.0;
     this._playAnim('surprised', true);
     this.waterStreams.push({
       sx: 52,
@@ -1385,6 +1452,7 @@ export class AhmetGame {
   }
 
   throwItem(type) {
+    this.idleTauntTimer = 6.0 + Math.random() * 4.0;
     const meta = ITEM_META[type] || ITEM_META.slipper;
     if (!this.ko && type !== 'plush') {
       this._playAnim('surprised', true);
@@ -1657,12 +1725,61 @@ export class AhmetGame {
       });
     }
 
+    this.idleTauntTimer = 6.5 + Math.random() * 4.0;
+    const kissSlots = ['rightCheek', 'leftCheek', 'forehead'];
+    const anchor = kissSlots[this.kissSlotIdx % kissSlots.length];
+    this.kissSlotIdx += 1;
+    const jitterX = (Math.random() - 0.5) * 0.08;
+    const jitterY = (Math.random() - 0.5) * 0.06;
+    const rot = anchor === 'rightCheek' ? 0.22 : anchor === 'leftCheek' ? -0.22 : -0.10;
     this.kissMarks.push({
-      u: 0.36 + Math.random() * 0.28,
-      v: 0.48 + Math.random() * 0.14,
+      anchor,
+      jitterX,
+      jitterY,
+      rot,
       age: 0,
-      life: 4.5,
+      life: 8.5,
     });
+    if (this.kissMarks.length > 3) {
+      this.kissMarks.shift();
+    }
+
+    // Sweet rose sparkle ring around the kissed spot
+    const lmK = this._getLiveLmk();
+    const eyeSpanK = Math.max(0.08, Math.hypot(lmK.re[0] - lmK.le[0], lmK.re[1] - lmK.le[1]));
+    let kU = lmK.re[0] + eyeSpanK * 0.24;
+    let kV = lmK.nose[1] - eyeSpanK * 0.02;
+    if (anchor === 'leftCheek') {
+      kU = lmK.le[0] - eyeSpanK * 0.24;
+    } else if (anchor === 'forehead') {
+      kU = (lmK.le[0] + lmK.re[0]) * 0.5 + eyeSpanK * 0.18;
+      kV = Math.min(lmK.le[1], lmK.re[1]) - eyeSpanK * 0.58;
+    }
+    const kScreen = this._uvToScreen(kU, kV);
+    this.blastRings.push({
+      x: kScreen.x,
+      y: kScreen.y,
+      r: 10,
+      maxR: 64,
+      age: 0,
+      life: 0.52,
+      color: '255, 168, 198',
+      lw: 4.5,
+    });
+    for (let i = 0; i < 10; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 48 + Math.random() * 88;
+      this.particles.push({
+        x: kScreen.x,
+        y: kScreen.y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 26,
+        size: 2.2 + Math.random() * 2.8,
+        color: i % 2 === 0 ? '#ffd6e6' : '#ffe8a8',
+        age: 0,
+        life: 0.55 + Math.random() * 0.28,
+      });
+    }
 
     this._playAnim('relief', true);
     this.recoilVy -= 60;
@@ -1793,6 +1910,14 @@ export class AhmetGame {
     pCtx.translate(cx, cy);
     pCtx.rotate(rot);
 
+    if (this.fxBandAid) {
+      const drawW = bw * 1.18;
+      const drawH = drawW * (112 / 256);
+      pCtx.drawImage(this.fxBandAid, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
+      pCtx.restore();
+      return;
+    }
+
     pCtx.fillStyle = 'rgba(22, 10, 8, 0.28)';
     pCtx.beginPath();
     pCtx.roundRect(-bw * 0.5, -bh * 0.5 + 2.2, bw, bh, bh * 0.42);
@@ -1876,11 +2001,56 @@ export class AhmetGame {
       pCtx.restore();
     }
 
-    // 6) Woven fabric band-aids locked to nose/cheek landmarks after heal
+    // 6) Realistic velvety lipstick kiss prints blended into skin (warp 1:1 with 2.5D mesh!)
     const eyeDist = Math.max(0.08, Math.hypot(lm.re[0] - lm.le[0], lm.re[1] - lm.le[1])) * pw;
+    if (this.fxKiss && this.kissMarks.length > 0) {
+      for (const km of this.kissMarks) {
+        let kx = lm.re[0] * pw + eyeDist * (0.24 + km.jitterX);
+        let ky = lm.nose[1] * ph + eyeDist * (-0.02 + km.jitterY);
+        if (km.anchor === 'leftCheek') {
+          kx = lm.le[0] * pw - eyeDist * (0.24 + km.jitterX);
+          ky = lm.nose[1] * ph + eyeDist * (-0.02 + km.jitterY);
+        } else if (km.anchor === 'forehead') {
+          kx = (lm.le[0] + lm.re[0]) * 0.5 * pw + eyeDist * (0.18 + km.jitterX);
+          ky = Math.min(lm.le[1], lm.re[1]) * ph - eyeDist * (0.58 + km.jitterY);
+        }
+        const tIn = clamp(km.age / 0.22, 0, 1);
+        const pop = tIn < 1 ? 1 + (1 - easeOutCubic(tIn)) * 0.45 : 1;
+        const fadeOut = km.age > km.life - 2.0 ? clamp((km.life - km.age) / 2.0, 0, 1) : 1;
+        const fade = fadeOut * clamp(km.age / 0.08, 0, 1);
+        const kw = eyeDist * 0.56 * pop;
+        const kh = kw * (168 / 224);
+
+        // Soft warm rosy cheek-blush glow underneath the lipstick kiss
+        pCtx.save();
+        pCtx.globalCompositeOperation = 'source-atop';
+        pCtx.translate(kx, ky);
+        pCtx.rotate(km.rot);
+        const bg = pCtx.createRadialGradient(0, 0, kw * 0.08, 0, 0, kw * 0.72);
+        bg.addColorStop(0, `rgba(235, 92, 126, ${(0.22 * fade).toFixed(3)})`);
+        bg.addColorStop(1, 'rgba(235, 92, 126, 0)');
+        pCtx.fillStyle = bg;
+        pCtx.beginPath();
+        pCtx.arc(0, 0, kw * 0.72, 0, Math.PI * 2);
+        pCtx.fill();
+
+        // Multiply pass merges lipstick pigment naturally into skin pores & lighting
+        pCtx.globalCompositeOperation = 'multiply';
+        pCtx.globalAlpha = 0.78 * fade;
+        pCtx.drawImage(this.fxKiss, -kw * 0.5, -kh * 0.5, kw, kh);
+
+        // Light satin glaze pass gives subtle velvety crimson richness
+        pCtx.globalCompositeOperation = 'source-atop';
+        pCtx.globalAlpha = 0.34 * fade;
+        pCtx.drawImage(this.fxKiss, -kw * 0.5, -kh * 0.5, kw, kh);
+        pCtx.restore();
+      }
+    }
+
+    // 7) Woven fabric band-aids locked to nose/cheek landmarks after heal
     for (const ba of this.bandaids) {
       if (ba.anchor === 'nose') {
-        this._drawBandAid(pCtx, lm.nose[0] * pw, lm.nose[1] * ph - eyeDist * 0.08, ba.rot, eyeDist * 0.56, eyeDist * 0.19);
+        this._drawBandAid(pCtx, lm.nose[0] * pw, lm.nose[1] * ph - eyeDist * 0.14, ba.rot, eyeDist * 0.56, eyeDist * 0.19);
       } else if (ba.anchor === 'leftCheek') {
         this._drawBandAid(pCtx, lm.le[0] * pw - eyeDist * 0.22, lm.nose[1] * ph + eyeDist * 0.14, ba.rot, eyeDist * 0.50 * ba.scale, eyeDist * 0.18 * ba.scale);
       } else {
@@ -2113,6 +2283,18 @@ export class AhmetGame {
       }
     }
 
+    // Playful idle taunt speech bubbles while waiting with healthy HP
+    if (!this.ko && !this.pinch && !this.dragTooth && this.spritesReady && this.hp > 35) {
+      this.idleTauntTimer -= dt;
+      if (this.idleTauntTimer <= 0) {
+        this.idleTauntTimer = 7.5 + Math.random() * 4.5;
+        if (this.animQueue.length === 0) {
+          this._playAnim('smirk');
+        }
+        this._say(pickRandom(QUOTES.idleTaunt), true);
+      }
+    }
+
     this.wetLevel = Math.max(0, this.wetLevel - dt * 0.08);
 
     // Whole-body recoil springs + subtle breathing (calm unconscious breathing when KO)
@@ -2205,22 +2387,13 @@ export class AhmetGame {
       ctx.restore();
     }
 
-    // Kiss decals
+    // Age & prune landmark-anchored lipstick kiss decals (rendered inside _composePortrait!)
     for (let i = this.kissMarks.length - 1; i >= 0; i--) {
       const km = this.kissMarks[i];
       km.age += dt;
       if (km.age >= km.life) {
         this.kissMarks.splice(i, 1);
-        continue;
       }
-      const pt = this._uvToScreen(km.u, km.v);
-      ctx.save();
-      ctx.globalAlpha = 1 - km.age / km.life;
-      ctx.font = '24px serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('💋', pt.x, pt.y);
-      ctx.restore();
     }
 
     // Trickling glossy water droplets
