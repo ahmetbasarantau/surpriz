@@ -151,7 +151,7 @@ def make_petal_guide(shape_idx, color_name, size=768):
 
     # Smooth rounded plump teardrop/cup silhouette (zero seam circle!)
     v_norm = np.clip((py + 0.80) / 1.60, 0.0, 1.0)  # 0 at top -> 1 at bottom claw
-    env_w = 1.02 * np.sin(np.pi * (1.0 - v_norm) ** 0.62) ** 0.78
+    env_w = 1.02 * np.maximum(np.sin(np.pi * np.maximum(1.0 - v_norm, 0.0) ** 0.62), 0.0) ** 0.78
     env_w = np.maximum(env_w, 0.0)
     d_body = (np.abs(px) / np.maximum(env_w, 0.015) - 1.0) * 0.38
     d_top = r_f - r_outer
