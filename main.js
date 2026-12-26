@@ -1,5 +1,5 @@
-import { BouquetCanvas } from './bouquet.js?v=34';
-import { MusicBoxAudio } from './audio.js?v=34';
+import { BouquetCanvas } from './bouquet.js?v=35';
+import { MusicBoxAudio } from './audio.js?v=35';
 
 const giftStage = document.getElementById('gift-stage');
 const giftBtn = document.getElementById('gift-btn');
@@ -11,7 +11,7 @@ const poemCard = document.getElementById('poem-card');
 const noteCloseBtn = document.getElementById('note-close-btn');
 const tapHint = document.getElementById('tap-hint');
 const finaleBanner = document.getElementById('finale-banner');
-const loveCounterEl = document.getElementById('love-counter');
+const loveCounterTimeEl = document.getElementById('love-counter-time');
 
 const cornerPhotosWrap = document.querySelector('.corner-photos');
 const cornerPhotoBtns = Array.from(document.querySelectorAll('.corner-photo'));
@@ -550,7 +550,7 @@ audioBtn.addEventListener('click', () => {
 if (gameOpenBtn && gameOverlay) {
   gameOpenBtn.addEventListener('click', async () => {
     if (!ahmetGame) {
-      const mod = await import('./game.js?v=34');
+      const mod = await import('./game.js?v=35');
       ahmetGame = new mod.AhmetGame({
         overlayEl: gameOverlay,
         onClose: () => {
@@ -587,7 +587,7 @@ if (gameOpenBtn && gameOverlay) {
 updateAudioUi(false);
 
 // Live elapsed counter since "Melike selamm" (02.09.2024 00:57 TRT / UTC+3)
-if (loveCounterEl) {
+if (loveCounterTimeEl) {
   const FIRST_MSG_MS = new Date('2024-09-02T00:57:00+03:00').getTime();
   const updateLoveCounter = () => {
     const diff = Math.max(0, Math.floor((Date.now() - FIRST_MSG_MS) / 1000));
@@ -595,7 +595,7 @@ if (loveCounterEl) {
     const hrs = Math.floor((diff % 86400) / 3600);
     const mins = Math.floor((diff % 3600) / 60);
     const secs = diff % 60;
-    loveCounterEl.textContent = `Melike selamm yazalı ${days} gün ${hrs} saat ${mins} dk ${secs} sn oldu`;
+    loveCounterTimeEl.textContent = `Melike selamm yazalı ${days} gün ${hrs} saat ${mins} dk ${secs} sn oldu`;
   };
   updateLoveCounter();
   setInterval(updateLoveCounter, 1000);
