@@ -1,5 +1,5 @@
-import { BouquetCanvas } from './bouquet.js?v=33';
-import { MusicBoxAudio } from './audio.js?v=33';
+import { BouquetCanvas } from './bouquet.js?v=34';
+import { MusicBoxAudio } from './audio.js?v=34';
 
 const giftStage = document.getElementById('gift-stage');
 const giftBtn = document.getElementById('gift-btn');
@@ -11,6 +11,7 @@ const poemCard = document.getElementById('poem-card');
 const noteCloseBtn = document.getElementById('note-close-btn');
 const tapHint = document.getElementById('tap-hint');
 const finaleBanner = document.getElementById('finale-banner');
+const loveCounterEl = document.getElementById('love-counter');
 
 const cornerPhotosWrap = document.querySelector('.corner-photos');
 const cornerPhotoBtns = Array.from(document.querySelectorAll('.corner-photo'));
@@ -40,6 +41,7 @@ let photoCloseTimer = null;
 
 // #5 Discovery tracker: unlocks secret heart-petal finale once she views note + all 4 photos
 let seenNote = false;
+let poemRevealedOnce = false;
 const seenPhotos = new Set();
 let finaleTriggered = false;
 
@@ -147,6 +149,15 @@ const bouquet = new BouquetCanvas(canvas, {
   onBloomTap: (peonyIndex) => {
     if (typeof audio.playPeonyNote === 'function') {
       audio.playPeonyNote(peonyIndex);
+    }
+    if (!interactedOnce) {
+      interactedOnce = true;
+      tapHint.classList.add('is-faded');
+    }
+  },
+  onBloomDoubleTap: () => {
+    if (typeof audio.playBloomChord === 'function') {
+      audio.playBloomChord();
     }
     if (!interactedOnce) {
       interactedOnce = true;
@@ -274,6 +285,13 @@ function setNoteState(open) {
   document.body.classList.toggle('is-note-open', noteOpen);
   if (noteOpen) {
     seenNote = true;
+    if (!poemRevealedOnce) {
+      poemRevealedOnce = true;
+      poemCard.classList.add('is-revealing');
+      setTimeout(() => {
+        poemCard.classList.remove('is-revealing');
+      }, 3900);
+    }
   }
   if (!interactedOnce) {
     interactedOnce = true;
@@ -532,7 +550,7 @@ audioBtn.addEventListener('click', () => {
 if (gameOpenBtn && gameOverlay) {
   gameOpenBtn.addEventListener('click', async () => {
     if (!ahmetGame) {
-      const mod = await import('./game.js?v=33');
+      const mod = await import('./game.js?v=34');
       ahmetGame = new mod.AhmetGame({
         overlayEl: gameOverlay,
         onClose: () => {
@@ -567,3 +585,18 @@ if (gameOpenBtn && gameOverlay) {
 }
 
 updateAudioUi(false);
+
+// Live elapsed counter since "Melike selamm" (02.09.2024 00:57 TRT / UTC+3)
+if (loveCounterEl) {
+  const FIRST_MSG_MS = new Date('2024-09-02T00:57:00+03:00').getTime();
+  const updateLoveCounter = () => {
+    const diff = Math.max(0, Math.floor((Date.now() - FIRST_MSG_MS) / 1000));
+    const days = Math.floor(diff / 86400);
+    const hrs = Math.floor((diff % 86400) / 3600);
+    const mins = Math.floor((diff % 3600) / 60);
+    const secs = diff % 60;
+    loveCounterEl.textContent = `Melike selamm yazalı ${days} gün ${hrs} saat ${mins} dk ${secs} sn oldu`;
+  };
+  updateLoveCounter();
+  setInterval(updateLoveCounter, 1000);
+}

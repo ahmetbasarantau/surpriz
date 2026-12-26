@@ -45,11 +45,15 @@ const MAX_RESTING_PETALS = 10;
 const MAX_RESTING_PER_PEONY = 2;
 const MID_LAYER_Z_SPLIT = 0.72; // Petals on layer 1 drift BETWEEN back blooms (z<0.72) and front blooms (z>=0.72)
 
+// Denemelik: Altın ateşböcekleri + parmak izi ışıltısı (kaldırmak için false yap)
+const ENABLE_FIREFLIES_TRAIL = true;
+
 export class BouquetCanvas {
   constructor(
     canvas,
     {
       onBloomTap,
+      onBloomDoubleTap,
       onPeonyHoldRelease,
       onSwipeRelease,
       onNoteAnchorUpdate,
@@ -59,10 +63,18 @@ export class BouquetCanvas {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.onBloomTap = onBloomTap || (() => {});
+    this.onBloomDoubleTap = onBloomDoubleTap || (() => {});
     this.onPeonyHoldRelease = onPeonyHoldRelease || (() => {});
     this.onSwipeRelease = onSwipeRelease || (() => {});
     this.onNoteAnchorUpdate = onNoteAnchorUpdate || (() => {});
     this.onParallaxUpdate = onParallaxUpdate || (() => {});
+    this.lastTapAt = 0;
+    this.lastTapX = 0;
+    this.lastTapY = 0;
+    this.fireflies = [];
+    this.trailMotes = [];
+    this.lastTrailAt = 0;
+    this._initFireflies();
 
     this.width = window.innerWidth;
     this.height = window.innerHeight;
@@ -950,6 +962,27 @@ export class BouquetCanvas {
           life: 0.75 + Math.random() * 0.45,
         });
       }
+
+      // Denemelik: Parmak izi altın stardust parıltısı
+      if (ENABLE_FIREFLIES_TRAIL && Math.hypot(wdx, wdy) > 2.2 && now - this.lastTrailAt > 26) {
+        this.lastTrailAt = now;
+        const n = Math.hypot(wdx, wdy) > 12 ? 2 : 1;
+        for (let k = 0; k < n; k++) {
+          this.trailMotes.push({
+            x: e.clientX + (Math.random() - 0.5) * 12,
+            y: e.clientY + (Math.random() - 0.5) * 12,
+            vx: (Math.random() - 0.5) * 20 - wdx * 0.14,
+            vy: -(10 + Math.random() * 22) - wdy * 0.10,
+            size: 1.4 + Math.random() * 2.3,
+            age: 0,
+            life: 0.65 + Math.random() * 0.45,
+            hue: Math.random() > 0.32 ? '#ffe5b2' : '#ffd2dc',
+          });
+        }
+        if (this.trailMotes.length > 44) {
+          this.trailMotes.splice(0, this.trailMotes.length - 44);
+        }
+      }
     };
 
     this._onPointerUp = (e) => {
@@ -1009,6 +1042,20 @@ export class BouquetCanvas {
       }
 
       if (st.travel < 12) {
+        const tapNow = performance.now();
+        if (
+          st.inside &&
+          tapNow - this.lastTapAt < 340 &&
+          Math.hypot(e.clientX - this.lastTapX, e.clientY - this.lastTapY) < 46
+        ) {
+          this.lastTapAt = 0;
+          this.triggerHeartFinale();
+          this.onBloomDoubleTap();
+          return;
+        }
+        this.lastTapAt = tapNow;
+        this.lastTapX = e.clientX;
+        this.lastTapY = e.clientY;
         this._triggerPeonyBloom(e.clientX, e.clientY);
       } else if (st.inside && st.travel > 32) {
         for (let i = 0; i < 4; i++) {
@@ -1719,6 +1766,85 @@ export class BouquetCanvas {
       ctx.fillStyle = '#fff0d4';
       ctx.beginPath();
       ctx.arc(sp.x, sp.y, sp.size * (1 - t * 0.35), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 9. Denemelik: Altın ateşböcekleri + parmak izi ışıltısı (stardust trail)
+    if (ENABLE_FIREFLIES_TRAIL && this.blooming) {
+      this._updateFirefliesAndTrail(ctx, dt);
+    }
+  }
+
+  _initFireflies() {
+    this.fireflies = [];
+    for (let i = 0; i < 16; i++) {
+      this.fireflies.push({
+        angle: (i / 16) * Math.PI * 2 + Math.random() * 0.5,
+        radX: 0.24 + Math.random() * 0.34,
+        radY: 0.20 + Math.random() * 0.30,
+        speed: (0.14 + Math.random() * 0.18) * (i % 2 === 0 ? 1 : -1),
+        wobbleFreq: 0.7 + Math.random() * 0.9,
+        phase: Math.random() * Math.PI * 2,
+        pulseFreq: 1.1 + Math.random() * 1.4,
+        size: 1.8 + Math.random() * 2.2,
+      });
+    }
+  }
+
+  _updateFirefliesAndTrail(ctx, dt) {
+    const minDim = Math.min(this.width, this.height);
+    const energyBoost = 0.65 + this.audioEnergy * 0.75;
+
+    // Gentle golden bokeh fireflies breathing around the bouquet
+    for (const ff of this.fireflies) {
+      ff.angle += ff.speed * dt;
+      const fx =
+        this.anchorX +
+        Math.cos(ff.angle) * minDim * ff.radX +
+        Math.sin(this.time * ff.wobbleFreq + ff.phase) * 18 +
+        this.parallaxX * 0.35;
+      const fy =
+        this.anchorY +
+        Math.sin(ff.angle * 0.85) * minDim * ff.radY +
+        Math.cos(this.time * ff.wobbleFreq * 0.8 + ff.phase) * 14 +
+        this.parallaxY * 0.35;
+      const pulse = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(this.time * ff.pulseFreq + ff.phase));
+      const a = clamp01(pulse * 0.62 * energyBoost);
+      const r = ff.size * (0.85 + pulse * 0.35);
+
+      ctx.save();
+      const grad = ctx.createRadialGradient(fx, fy, 0, fx, fy, r * 4.4);
+      grad.addColorStop(0, `rgba(255, 244, 210, ${a.toFixed(3)})`);
+      grad.addColorStop(0.38, `rgba(255, 214, 146, ${(a * 0.42).toFixed(3)})`);
+      grad.addColorStop(1, 'rgba(255, 200, 120, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(fx, fy, r * 4.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Delicate stardust finger trail
+    for (let i = this.trailMotes.length - 1; i >= 0; i--) {
+      const m = this.trailMotes[i];
+      m.age += dt;
+      if (m.age >= m.life) {
+        this.trailMotes.splice(i, 1);
+        continue;
+      }
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+      const t = m.age / m.life;
+      const a = (1 - t) * Math.sin(Math.min(1, t * 4) * Math.PI * 0.5) * 0.82;
+      const s = m.size * (1 - t * 0.45);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.fillStyle = m.hue;
+      ctx.shadowColor = '#ffd89b';
+      ctx.shadowBlur = 7;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, s, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
