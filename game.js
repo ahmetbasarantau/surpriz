@@ -167,13 +167,13 @@ const ANIMS = {
     { frame: 'idle', hold: 0, fade: 240 },
   ],
   hiiLeft: [
-    { frame: 'look-left', hold: 80, fade: 145 },
-    { frame: 'look-left', hold: 400, fade: 0, onEnter: 'hii' },
+    { frame: 'look-left', hold: 200, fade: 145 },
+    { frame: 'look-left', hold: 280, fade: 0, onEnter: 'hii' },
     { frame: 'idle', hold: 0, fade: 175 },
   ],
   hiiRight: [
-    { frame: 'look-right', hold: 80, fade: 145 },
-    { frame: 'look-right', hold: 400, fade: 0, onEnter: 'hii' },
+    { frame: 'look-right', hold: 200, fade: 145 },
+    { frame: 'look-right', hold: 280, fade: 0, onEnter: 'hii' },
     { frame: 'idle', hold: 0, fade: 175 },
   ],
   smirk: [
