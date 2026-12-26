@@ -1034,6 +1034,7 @@ button {
 
 .love-counter-time {
   font-family: var(--font-sans);
+  font-style: italic;
   font-size: clamp(0.67rem, 2.65vw, 0.77rem);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -1164,6 +1165,7 @@ body.is-note-open .love-counter {
 
 .love-counter-time {
   font-family: var(--font-sans);
+  font-style: italic;
   font-size: clamp(0.67rem, 2.65vw, 0.77rem);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
