@@ -7,6 +7,23 @@
 const VOICE_VER = 'v=26';
 const vUrl = (file) => `./assets/ahmet/voices/${file}?${VOICE_VER}`;
 
+// Paket 4 (Deneysel): Beğenilmezse false yapıp tek satırda kapatılabilir.
+const ENABLE_FOLEY_SFX = true;
+
+// Paket 1: Açıklamasız, yalnızca adlı gizli başarımlar
+const ACHIEVEMENTS = [
+  { id: 'dentist', emoji: '🦷', title: 'Dentist Civanım' },
+  { id: 'slipper37', emoji: '🩴', title: '37 Numara' },
+  { id: 'tickle', emoji: '🤭', title: 'Gıdık Ustası' },
+  { id: 'washSoot', emoji: '🚀', title: 'Füze Yetmez' },
+  { id: 'combo10', emoji: '🔥', title: 'Kombo Kraliçesi' },
+  { id: 'forgive', emoji: '💕', title: 'Kıyamadım' },
+];
+
+// Paket 3: Yüz takibli aksesuar döngüsü
+const ACCESSORY_CYCLE = ['none', 'bow', 'glasses', 'crown'];
+const ACCESSORY_ICONS = { none: '🎀', bow: '🎀', glasses: '🕶️', crown: '👑' };
+
 export const VOICE_CLIPS = {
   open: [vUrl('open_01.mp3')],
   hii: [vUrl('hii_01.mp3')],
@@ -175,6 +192,13 @@ const ANIMS = {
     { frame: 'beg-1', hold: 780, fade: 210 },
     { frame: 'beg-2', hold: 820, fade: 220 },
     { frame: 'idle', hold: 0, fade: 260 },
+  ],
+  dizzy: [
+    { frame: 'dizzy-1', hold: 260, fade: 90 },
+    { frame: 'dizzy-2', hold: 340, fade: 110 },
+    { frame: 'dizzy-3', hold: 360, fade: 110 },
+    { frame: 'dizzy-2', hold: 260, fade: 110 },
+    { frame: 'idle', hold: 0, fade: 190 },
   ],
 };
 
@@ -379,6 +403,43 @@ export class AhmetGame {
     this.healBtn = overlayEl.querySelector('#game-heal-btn');
     this.hiiBtn = overlayEl.querySelector('#game-hii-btn');
     this.hiiToggle = Math.random() > 0.5;
+    this.dressBtn = overlayEl.querySelector('#game-dress-btn');
+    this.dressEmojiEl = overlayEl.querySelector('#game-dress-emoji');
+    this.achBtn = overlayEl.querySelector('#game-ach-btn');
+    this.achCountEl = overlayEl.querySelector('#game-ach-count');
+    this.snapBtn = overlayEl.querySelector('#game-snap-btn');
+    this.toastEl = overlayEl.querySelector('#game-toast');
+    this.toothHintEl = overlayEl.querySelector('#game-tooth-hint');
+    this.achModal = overlayEl.querySelector('#game-ach-modal');
+    this.achProgressEl = overlayEl.querySelector('#game-ach-progress');
+    this.achListEl = overlayEl.querySelector('#game-ach-list');
+    this.achStatsEl = overlayEl.querySelector('#game-ach-stats');
+    this.achCloseBtn = overlayEl.querySelector('#game-ach-close');
+    this.certModal = overlayEl.querySelector('#game-cert-modal');
+    this.certStatsEl = overlayEl.querySelector('#game-cert-stats');
+    this.certSnapBtn = overlayEl.querySelector('#game-cert-snap');
+    this.certCloseBtn = overlayEl.querySelector('#game-cert-close');
+    this.snapModal = overlayEl.querySelector('#game-snap-modal');
+    this.snapImg = overlayEl.querySelector('#game-snap-img');
+    this.snapSaveBtn = overlayEl.querySelector('#game-snap-save');
+    this.snapCloseBtn = overlayEl.querySelector('#game-snap-close');
+
+    // Paket 1–5 state
+    this.stats = { slaps: 0, kisses: 0, teethBroken: 0, throws: 0 };
+    this.unlocked = new Set();
+    this.toastQueue = [];
+    this.toastTimer = null;
+    this.certShown = false;
+    this.accessory = 'none';
+    this.flyingAccessories = [];
+    this.dizzyEffectTimer = 0;
+    this.lastShakeAt = 0;
+    this.lastAcc = null;
+    this.toothHintShown = false;
+    this.toothHintTimer = null;
+    this.lastSnapBlob = null;
+    this.lastSnapUrl = null;
+    this.noiseBuf = null;
 
     // Offscreen compositors for temporal cross-fade & per-zone photographic AI layer masking
     this.portraitCanvas = document.createElement('canvas');
@@ -711,6 +772,7 @@ export class AhmetGame {
         this.slipperPhase = this.slipperSeenAll
           ? (Math.random() < 0.6 ? 2 : 0)
           : 2;
+        this._unlockAchievement('slipper37');
         return pool[1];
       }
       this.slipperSeenAll = true;
@@ -845,6 +907,7 @@ export class AhmetGame {
     this.lastTs = performance.now();
     this._rafLoop = (ts) => this._frame(ts);
     this.rafId = requestAnimationFrame(this._rafLoop);
+    this._attachShakeListener();
 
     this._getVoiceCtx();
     await Promise.all([
@@ -860,6 +923,7 @@ export class AhmetGame {
 
   close() {
     this.running = false;
+    this._detachShakeListener();
     this._stopVoice();
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
@@ -966,6 +1030,34 @@ export class AhmetGame {
 
     this.waterBtn.addEventListener('click', () => this.launchWater());
     if (this.hiiBtn) this.hiiBtn.addEventListener('click', () => this.triggerHii());
+    if (this.dressBtn) this.dressBtn.addEventListener('click', () => this.cycleAccessory());
+    if (this.achBtn) this.achBtn.addEventListener('click', () => this._openAchievements());
+    if (this.achCloseBtn) this.achCloseBtn.addEventListener('click', () => { this.achModal.hidden = true; });
+    if (this.achModal) {
+      this.achModal.addEventListener('click', (e) => {
+        if (e.target === this.achModal) this.achModal.hidden = true;
+      });
+    }
+    if (this.certCloseBtn) this.certCloseBtn.addEventListener('click', () => { this.certModal.hidden = true; });
+    if (this.certSnapBtn) {
+      this.certSnapBtn.addEventListener('click', () => {
+        this.certModal.hidden = true;
+        this._openSnapshot();
+      });
+    }
+    if (this.certModal) {
+      this.certModal.addEventListener('click', (e) => {
+        if (e.target === this.certModal) this.certModal.hidden = true;
+      });
+    }
+    if (this.snapBtn) this.snapBtn.addEventListener('click', () => this._openSnapshot());
+    if (this.snapSaveBtn) this.snapSaveBtn.addEventListener('click', () => this._saveSnapshot());
+    if (this.snapCloseBtn) this.snapCloseBtn.addEventListener('click', () => { this.snapModal.hidden = true; });
+    if (this.snapModal) {
+      this.snapModal.addEventListener('click', (e) => {
+        if (e.target === this.snapModal) this.snapModal.hidden = true;
+      });
+    }
     this.throwBtn.addEventListener('click', () => this.throwItem(this.selectedItem));
     this.healBtn.addEventListener('click', () => this.heal());
     this.reviveBtn.addEventListener('click', () => this.heal(true));
@@ -979,6 +1071,7 @@ export class AhmetGame {
       for (let i = this.flyingTeeth.length - 1; i >= 0; i--) {
         const ft = this.flyingTeeth[i];
         if (ft.state === 'ground' && Math.hypot(x - ft.x, y - ft.y) <= 46) {
+          this._hideToothHint();
           this.dragTooth = ft;
           ft.state = 'drag';
           ft.pointerId = e.pointerId;
@@ -1024,6 +1117,7 @@ export class AhmetGame {
           this.idleActionTimer = 1.6;
           this.idleTauntTimer = 6.5 + Math.random() * 3.5;
           if (onChest) {
+            this._unlockAchievement('tickle');
             this._transitionTo('nervous', 110);
             this._sayPoolIfQuiet(QUOTES.chestPinch, 350);
           } else {
@@ -1074,6 +1168,7 @@ export class AhmetGame {
         const inChest = this._isChestUV(curUv);
 
         if (inChest) {
+          this._unlockAchievement('tickle');
           if (!this.pinch.onChest) {
             this.pinch.onChest = true;
             this.pinch.chestAccum = 0;
@@ -1369,6 +1464,8 @@ export class AhmetGame {
 
     this.combo = this.comboTimer > 0 ? this.combo + 1 : 1;
     this.comboTimer = 1.45;
+    this.stats.slaps += 1;
+    if (this.combo >= 10) this._unlockAchievement('combo10');
     const isFinisher = this.combo > 0 && this.combo % 5 === 0;
     const strong = heavy || isFinisher || this.combo >= 10;
     const mult = strong ? 1.42 : 1.0;
@@ -1452,6 +1549,10 @@ export class AhmetGame {
     }
 
     this._playAnim(animKey, true);
+    this._playFoley(strong ? 'heavy' : 'slap');
+    if (strong && (kind === 'hook-left' || kind === 'hook-right' || kind === 'uppercut')) {
+      this._knockOffAccessory(recoilSign || (Math.random() > 0.5 ? 1 : -1));
+    }
 
     this.hitstop = strong ? 0.052 : 0.030;
     this.shakeMag = Math.min(22, (strong ? 13 : 7) + this.combo * 0.65);
@@ -1531,7 +1632,9 @@ export class AhmetGame {
 
   _knockOutTooth(dir = 1) {
     this.teethLost += 1;
+    this.stats.teethBroken += 1;
     this.toothBroken = true;
+    this._playFoley('toothCrack');
     const mPt = this._getMouthScreenPos();
     const sDir = dir >= 0 ? 1 : -1;
     this.flyingTeeth.push({
@@ -1640,6 +1743,7 @@ export class AhmetGame {
       });
       this.recoilVy += 32;
       this.recoilVx += sDir * 24;
+      this._playFoley('toothPop');
       if (!this.ko) {
         this._playAnim('annoyed', true);
       }
@@ -1684,6 +1788,8 @@ export class AhmetGame {
     this.recoilVy -= 48;
     this.squashX = 0.96;
     this.squashY = 1.05;
+    this._playFoley('toothTick');
+    this._unlockAchievement('dentist');
 
     if (!this.ko) {
       this.hp = clamp(this.hp + 6, 0, 100);
@@ -1719,7 +1825,11 @@ export class AhmetGame {
   }
 
   _onWaterHit(tx, ty) {
+    this._playFoley('water');
     // Wash away soot (with quick steam puffs!), tomato splats & slightly lighten dmg2
+    if (this.sootLevel > 0.25) {
+      this._unlockAchievement('washSoot');
+    }
     if (this.sootLevel > 0.1) {
       for (let i = 0; i < 14; i++) {
         this.smokePuffs.push({
@@ -1783,6 +1893,7 @@ export class AhmetGame {
 
   throwItem(type) {
     this.idleTauntTimer = 6.0 + Math.random() * 4.0;
+    this.stats.throws += 1;
     const meta = ITEM_META[type] || ITEM_META.slipper;
     if (!this.ko && type !== 'plush') {
       this._playAnim('surprised', true);
@@ -1817,6 +1928,9 @@ export class AhmetGame {
 
     this.combo = this.comboTimer > 0 ? this.combo + 1 : 1;
     this.comboTimer = 1.65;
+    if (this.combo >= 10) this._unlockAchievement('combo10');
+    this._playFoley('missile');
+    this._knockOffAccessory(Math.random() > 0.5 ? 1 : -1);
     this.hitstop = 0.085;
     this.shakeMag = 30;
     this.camZoom = 1.11;
@@ -1932,6 +2046,7 @@ export class AhmetGame {
 
     this.combo = this.comboTimer > 0 ? this.combo + 1 : 1;
     this.comboTimer = 1.4;
+    if (this.combo >= 10) this._unlockAchievement('combo10');
     this.shakeMag = Math.max(this.shakeMag, pr.type === 'slipper' ? 14 : 9);
     this.recoilVx -= 340;
     this.recoilVrot -= 2.9;
@@ -1947,6 +2062,7 @@ export class AhmetGame {
 
     let projTooth = false;
     if (pr.type === 'slipper') {
+      this._playFoley('heavy');
       this._playAnim('hookLeft', true);
       this.injury.rightCheek = clamp(this.injury.rightCheek + 0.40, 0, 1);
       this.injury.rightEye = clamp(this.injury.rightEye + 0.28, 0, 1);
@@ -1971,6 +2087,7 @@ export class AhmetGame {
         life: 0.52,
       });
     } else if (pr.type === 'pillow') {
+      this._playFoley('pillow');
       this._playAnim('jabAnnoyed', true);
       for (let i = 0; i < 24; i++) {
         this.feathers.push({
@@ -1986,6 +2103,7 @@ export class AhmetGame {
         });
       }
     } else if (pr.type === 'tomato') {
+      this._playFoley('tomato');
       this._playAnim('jabNose', true);
       // Real photorealistic crushed tomato splat!
       this.tomatoMarks.push({
@@ -2020,6 +2138,12 @@ export class AhmetGame {
   }
 
   heal(fullRevive = false) {
+    const wasKo = this.ko;
+    this.stats.kisses += 1;
+    this._playFoley('kiss');
+    if (fullRevive || wasKo) {
+      this._unlockAchievement('forgive');
+    }
     this.hp = fullRevive ? 100 : clamp(this.hp + 38, 0, 100);
     this.ko = false;
     this.koBanner.hidden = true;
@@ -2693,7 +2817,13 @@ export class AhmetGame {
     if (this.spritesReady) {
       this._composePortrait();
       this._drawMeshSprite(ctx, this.portraitCanvas);
+      this._drawAccessories(ctx);
+      if (this.dizzyEffectTimer > 0) {
+        this.dizzyEffectTimer = Math.max(0, this.dizzyEffectTimer - dt);
+        this._drawDizzyStars(ctx);
+      }
     }
+    this._updateFlyingAccessories(ctx, dt);
 
     // Pulsing red target reticle when a missile is inbound!
     const inboundMissile = this.projectiles.find((p) => p.type === 'missile' && p.phase === 'fly');
@@ -2976,6 +3106,7 @@ export class AhmetGame {
             ft.vx = 0;
             ft.vrot = 0;
             ft.state = 'ground';
+            this._maybeShowToothHint();
           }
         }
       } else if (ft.state === 'ground') {
@@ -3144,5 +3275,655 @@ export class AhmetGame {
     }
 
     ctx.restore();
+  }
+
+  // ================================================================
+  // Paket 1: Secret Achievements (Names Only), Toast & Certificate
+  // ================================================================
+  _formatStatsLine() {
+    return `${this.stats.slaps} tokat · ${this.stats.kisses} öpücük · ${this.stats.teethBroken} diş`;
+  }
+
+  _unlockAchievement(id) {
+    if (this.unlocked.has(id)) return;
+    const ach = ACHIEVEMENTS.find((a) => a.id === id);
+    if (!ach) return;
+    this.unlocked.add(id);
+    if (this.achCountEl) {
+      this.achCountEl.textContent = `${this.unlocked.size}/${ACHIEVEMENTS.length}`;
+    }
+    if (this.achBtn && this.unlocked.size === ACHIEVEMENTS.length) {
+      this.achBtn.classList.add('is-complete');
+    }
+    this._playFoley('achieve');
+    this._queueToast(`🏆 ${ach.emoji} ${ach.title}`);
+    if (this.achModal && !this.achModal.hidden) {
+      this._renderAchievements();
+    }
+    if (this.unlocked.size === ACHIEVEMENTS.length && !this.certShown) {
+      this.certShown = true;
+      setTimeout(() => {
+        if (this.running) this._showCertificate();
+      }, 950);
+    }
+  }
+
+  _queueToast(msg) {
+    if (!this.toastEl) return;
+    this.toastQueue.push(msg);
+    if (!this.toastTimer) this._pumpToast();
+  }
+
+  _pumpToast() {
+    if (!this.toastEl || this.toastQueue.length === 0) {
+      this.toastTimer = null;
+      return;
+    }
+    const msg = this.toastQueue.shift();
+    this.toastEl.textContent = msg;
+    this.toastEl.hidden = false;
+    requestAnimationFrame(() => {
+      this.toastEl.classList.add('is-visible');
+    });
+    this.toastTimer = setTimeout(() => {
+      this.toastEl.classList.remove('is-visible');
+      setTimeout(() => {
+        if (this.toastQueue.length === 0) {
+          this.toastEl.hidden = true;
+          this.toastTimer = null;
+        } else {
+          this._pumpToast();
+        }
+      }, 280);
+    }, 2200);
+  }
+
+  _renderAchievements() {
+    if (!this.achListEl) return;
+    this.achListEl.innerHTML = '';
+    for (const ach of ACHIEVEMENTS) {
+      const done = this.unlocked.has(ach.id);
+      const li = document.createElement('li');
+      li.className = `game-ach-item${done ? ' is-unlocked' : ''}`;
+      li.innerHTML = `<span class="game-ach-item-left"><span>${done ? ach.emoji : '🔒'}</span><span>${ach.title}</span></span><span>${done ? '✓' : ''}</span>`;
+      this.achListEl.appendChild(li);
+    }
+    if (this.achProgressEl) {
+      this.achProgressEl.textContent = `${this.unlocked.size}/${ACHIEVEMENTS.length}`;
+    }
+    if (this.achStatsEl) {
+      this.achStatsEl.textContent = this._formatStatsLine();
+    }
+  }
+
+  _openAchievements() {
+    if (!this.achModal) return;
+    this._renderAchievements();
+    this.achModal.hidden = false;
+  }
+
+  _showCertificate() {
+    if (!this.certModal) return;
+    if (this.certStatsEl) {
+      this.certStatsEl.textContent = this._formatStatsLine();
+    }
+    this.certModal.hidden = false;
+    for (let i = 0; i < 24; i++) {
+      this.hearts.push({
+        x: this.cx + (Math.random() - 0.5) * this.width * 0.72,
+        y: this.cy + (Math.random() - 0.5) * 140,
+        vx: (Math.random() - 0.5) * 80,
+        vy: -(85 + Math.random() * 115),
+        size: 11 + Math.random() * 11,
+        age: 0,
+        life: 1.8 + Math.random() * 0.8,
+        color: i % 2 === 0 ? '#ffd89b' : '#ff8fa3',
+      });
+    }
+  }
+
+  // ================================================================
+  // Paket 2: Shake-to-Dizzy (devicemotion)
+  // ================================================================
+  _attachShakeListener() {
+    if (this._onDeviceMotion) return;
+    this._onDeviceMotion = (e) => {
+      if (!this.running || !this.spritesReady) return;
+      const now = performance.now();
+      if (now - this.lastShakeAt < 1800) return;
+      const acc = e.acceleration;
+      if (acc && acc.x != null && acc.y != null) {
+        const mag = Math.hypot(acc.x, acc.y, acc.z || 0);
+        if (mag > 17) {
+          this.lastShakeAt = now;
+          this.triggerShakeDizzy();
+          return;
+        }
+      }
+      const ag = e.accelerationIncludingGravity;
+      if (ag && ag.x != null && ag.y != null) {
+        if (this.lastAcc) {
+          const delta = Math.hypot(ag.x - this.lastAcc.x, ag.y - this.lastAcc.y, (ag.z || 0) - this.lastAcc.z);
+          if (delta > 22) {
+            this.lastShakeAt = now;
+            this.triggerShakeDizzy();
+          }
+        }
+        this.lastAcc = { x: ag.x, y: ag.y, z: ag.z || 0 };
+      }
+    };
+    window.addEventListener('devicemotion', this._onDeviceMotion, { passive: true });
+  }
+
+  _detachShakeListener() {
+    if (!this._onDeviceMotion) return;
+    window.removeEventListener('devicemotion', this._onDeviceMotion);
+    this._onDeviceMotion = null;
+    this.lastAcc = null;
+  }
+
+  triggerShakeDizzy() {
+    if (!this.running || !this.spritesReady || this.ko) return;
+    this.dizzyEffectTimer = 2.6;
+    this._playAnim('dizzy', true);
+    this._playFoley('dizzy');
+    this.recoilVx += (Math.random() > 0.5 ? 1 : -1) * 190;
+    this.recoilVrot += (Math.random() > 0.5 ? 1 : -1) * 2.4;
+    this.shakeMag = Math.max(this.shakeMag, 10);
+    // Bounce any grounded fallen teeth playfully
+    for (const ft of this.flyingTeeth) {
+      if (ft.state === 'ground') {
+        ft.state = 'fly';
+        ft.bounces = 0;
+        ft.vy = -(195 + Math.random() * 65);
+        ft.vx = (Math.random() - 0.5) * 120;
+        ft.vrot = (Math.random() - 0.5) * 9;
+      }
+    }
+    this._sayPoolIfQuiet(QUOTES.combo, 400);
+  }
+
+  _drawDizzyStars(ctx) {
+    const lm = this._getLiveLmk();
+    const pLe = this._uvToScreen(lm.le[0], lm.le[1]);
+    const pRe = this._uvToScreen(lm.re[0], lm.re[1]);
+    const eyeDist = Math.max(36, Math.hypot(pRe.x - pLe.x, pRe.y - pLe.y));
+    const cx = (pLe.x + pRe.x) * 0.5;
+    const cy = Math.min(pLe.y, pRe.y) - eyeDist * 1.12;
+    const rx = eyeDist * 0.92;
+    const ry = eyeDist * 0.24;
+    const alpha = clamp(this.dizzyEffectTimer / 0.5, 0, 1);
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    for (let i = 0; i < 4; i++) {
+      const a = this.time * 4.4 + (i * Math.PI) / 2;
+      const sx = cx + Math.cos(a) * rx;
+      const sy = cy + Math.sin(a) * ry;
+      const sc = 0.72 + (Math.sin(a) + 1) * 0.22;
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.scale(sc, sc);
+      ctx.fillStyle = i % 2 === 0 ? '#ffe07d' : '#fff6d1';
+      ctx.strokeStyle = 'rgba(130, 82, 18, 0.5)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const r = k % 2 === 0 ? 10 : 4.2;
+        const ka = (k * Math.PI) / 5 - Math.PI / 2;
+        if (k === 0) ctx.moveTo(Math.cos(ka) * r, Math.sin(ka) * r);
+        else ctx.lineTo(Math.cos(ka) * r, Math.sin(ka) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  // ================================================================
+  // Paket 3: Face-Tracked Accessories (bow / heart sunglasses / crown)
+  // ================================================================
+  _updateDressBtnUi() {
+    if (this.dressEmojiEl) {
+      this.dressEmojiEl.textContent = ACCESSORY_ICONS[this.accessory] || '🎀';
+    }
+    if (this.dressBtn) {
+      this.dressBtn.classList.toggle('is-active', this.accessory !== 'none');
+    }
+  }
+
+  cycleAccessory() {
+    const idx = ACCESSORY_CYCLE.indexOf(this.accessory);
+    this.accessory = ACCESSORY_CYCLE[(idx + 1) % ACCESSORY_CYCLE.length];
+    this._updateDressBtnUi();
+    this._playFoley('dress');
+    if (this.accessory !== 'none' && this.spritesReady) {
+      const lm = this._getLiveLmk();
+      const pt = this._uvToScreen((lm.le[0] + lm.re[0]) * 0.5, Math.min(lm.le[1], lm.re[1]) - 0.10);
+      for (let i = 0; i < 8; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = 40 + Math.random() * 75;
+        this.particles.push({
+          x: pt.x,
+          y: pt.y,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd - 20,
+          size: 2.2 + Math.random() * 2.5,
+          color: i % 2 === 0 ? '#ffe59c' : '#ffb3c6',
+          age: 0,
+          life: 0.45 + Math.random() * 0.25,
+        });
+      }
+    }
+  }
+
+  _getAccessoryTransform(kind) {
+    const lm = this._getLiveLmk();
+    const pLe = this._uvToScreen(lm.le[0], lm.le[1]);
+    const pRe = this._uvToScreen(lm.re[0], lm.re[1]);
+    const eyeDist = Math.max(32, Math.hypot(pRe.x - pLe.x, pRe.y - pLe.y));
+    const headAngle = Math.atan2(pRe.y - pLe.y, pRe.x - pLe.x);
+    const midX = (pLe.x + pRe.x) * 0.5;
+    const midY = (pLe.y + pRe.y) * 0.5;
+    const upX = Math.sin(headAngle);
+    const upY = -Math.cos(headAngle);
+    const rightX = Math.cos(headAngle);
+    const rightY = Math.sin(headAngle);
+
+    if (kind === 'glasses') {
+      return { x: midX, y: midY + eyeDist * 0.04, rot: headAngle, scale: eyeDist };
+    }
+    if (kind === 'bow') {
+      return {
+        x: midX + rightX * eyeDist * 0.52 + upX * eyeDist * 1.18,
+        y: midY + rightY * eyeDist * 0.52 + upY * eyeDist * 1.18,
+        rot: headAngle + 0.18,
+        scale: eyeDist,
+      };
+    }
+    return {
+      x: midX + upX * eyeDist * 1.32,
+      y: midY + upY * eyeDist * 1.32,
+      rot: headAngle,
+      scale: eyeDist,
+    };
+  }
+
+  _drawAccessoryShape(ctx, kind, scale) {
+    if (kind === 'bow') {
+      const s = scale * 0.48;
+      ctx.fillStyle = '#ff6b98';
+      ctx.strokeStyle = 'rgba(110, 18, 48, 0.55)';
+      ctx.lineWidth = 1.6;
+      // Left loop
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(-s * 0.9, -s * 0.72, -s * 1.25, s * 0.42, 0, s * 0.18);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Right loop
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(s * 0.9, -s * 0.72, s * 1.25, s * 0.42, 0, s * 0.18);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Ribbon tails
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.1, s * 0.12);
+      ctx.lineTo(-s * 0.44, s * 0.85);
+      ctx.lineTo(-s * 0.08, s * 0.68);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(s * 0.1, s * 0.12);
+      ctx.lineTo(s * 0.44, s * 0.85);
+      ctx.lineTo(s * 0.08, s * 0.68);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Center satin knot
+      ctx.fillStyle = '#ff9cb9';
+      ctx.beginPath();
+      ctx.roundRect(-s * 0.22, -s * 0.18, s * 0.44, s * 0.44, s * 0.16);
+      ctx.fill();
+      ctx.stroke();
+    } else if (kind === 'glasses') {
+      const half = scale * 0.52;
+      const hs = scale * 0.36;
+      // Gold bridge & thin rims
+      ctx.strokeStyle = '#ffd88a';
+      ctx.lineWidth = Math.max(2, scale * 0.05);
+      ctx.beginPath();
+      ctx.moveTo(-half * 0.42, -hs * 0.25);
+      ctx.quadraticCurveTo(0, -hs * 0.52, half * 0.42, -hs * 0.25);
+      ctx.stroke();
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(side * half, 0);
+        const grad = ctx.createLinearGradient(-hs, -hs, hs, hs);
+        grad.addColorStop(0, '#ff77a8');
+        grad.addColorStop(0.55, '#c9184a');
+        grad.addColorStop(1, '#590d22');
+        ctx.fillStyle = grad;
+        ctx.strokeStyle = '#ffe19e';
+        ctx.lineWidth = Math.max(2, scale * 0.045);
+        ctx.beginPath();
+        ctx.moveTo(0, hs * 0.82);
+        ctx.bezierCurveTo(-hs * 1.15, hs * 0.15, -hs * 1.1, -hs * 0.92, 0, -hs * 0.28);
+        ctx.bezierCurveTo(hs * 1.1, -hs * 0.92, hs * 1.15, hs * 0.15, 0, hs * 0.82);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Lens glare
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+        ctx.beginPath();
+        ctx.ellipse(-hs * 0.32, -hs * 0.24, hs * 0.22, hs * 0.1, -0.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    } else if (kind === 'crown') {
+      const w = scale * 0.72;
+      const h = scale * 0.52;
+      const grad = ctx.createLinearGradient(0, -h, 0, h * 0.4);
+      grad.addColorStop(0, '#fff0ad');
+      grad.addColorStop(0.55, '#f2b84b');
+      grad.addColorStop(1, '#b87616');
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = 'rgba(92, 54, 8, 0.65)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.9, h * 0.32);
+      ctx.lineTo(-w * 1.0, -h * 0.62);
+      ctx.lineTo(-w * 0.42, -h * 0.08);
+      ctx.lineTo(0, -h * 0.88);
+      ctx.lineTo(w * 0.42, -h * 0.08);
+      ctx.lineTo(w * 1.0, -h * 0.62);
+      ctx.lineTo(w * 0.9, h * 0.32);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Tiny jewels
+      const gems = [
+        [-w * 0.46, h * 0.1, '#ff5c8a'],
+        [0, h * 0.06, '#fff8e7'],
+        [w * 0.46, h * 0.1, '#ff5c8a'],
+      ];
+      for (const [gx, gy, col] of gems) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(gx, gy, Math.max(2.5, scale * 0.06), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  _drawAccessories(ctx) {
+    if (this.accessory === 'none') return;
+    const tf = this._getAccessoryTransform(this.accessory);
+    ctx.save();
+    ctx.translate(tf.x, tf.y);
+    ctx.rotate(tf.rot);
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.32)';
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetY = 4;
+    this._drawAccessoryShape(ctx, this.accessory, tf.scale);
+    ctx.restore();
+  }
+
+  _knockOffAccessory(dirX = 1) {
+    if (this.accessory === 'none') return;
+    const tf = this._getAccessoryTransform(this.accessory);
+    this.flyingAccessories.push({
+      kind: this.accessory,
+      x: tf.x,
+      y: tf.y,
+      vx: dirX * (150 + Math.random() * 110),
+      vy: -(240 + Math.random() * 100),
+      rot: tf.rot,
+      vrot: dirX * (8 + Math.random() * 5),
+      scale: tf.scale,
+      age: 0,
+    });
+    this.accessory = 'none';
+    this._updateDressBtnUi();
+  }
+
+  _updateFlyingAccessories(ctx, dt) {
+    for (let i = this.flyingAccessories.length - 1; i >= 0; i--) {
+      const fa = this.flyingAccessories[i];
+      fa.age += dt;
+      fa.vy += 880 * dt;
+      fa.x += fa.vx * dt;
+      fa.y += fa.vy * dt;
+      fa.rot += fa.vrot * dt;
+      if (fa.y > this.height + 120 || fa.age > 2.2) {
+        this.flyingAccessories.splice(i, 1);
+        continue;
+      }
+      ctx.save();
+      ctx.translate(fa.x, fa.y);
+      ctx.rotate(fa.rot);
+      this._drawAccessoryShape(ctx, fa.kind, fa.scale);
+      ctx.restore();
+    }
+  }
+
+  // ================================================================
+  // Paket 4 (Deneysel): Hafif Web Audio Foley Efektleri
+  // Kaldırmak için en üstteki ENABLE_FOLEY_SFX = false yapılır.
+  // ================================================================
+  _getNoiseBuffer(ctx) {
+    if (this.noiseBuf) return this.noiseBuf;
+    const len = Math.floor(ctx.sampleRate * 0.45);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    this.noiseBuf = buf;
+    return buf;
+  }
+
+  _playFoley(kind) {
+    if (!ENABLE_FOLEY_SFX) return;
+    const ctx = this._getVoiceCtx();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const makeNoise = (dur, filterType, freq, Q, peak) => {
+      const src = ctx.createBufferSource();
+      src.buffer = this._getNoiseBuffer(ctx);
+      const flt = ctx.createBiquadFilter();
+      flt.type = filterType;
+      flt.frequency.setValueAtTime(freq, t);
+      flt.Q.setValueAtTime(Q, t);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(peak, t + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(flt);
+      flt.connect(g);
+      g.connect(ctx.destination);
+      src.start(t);
+      src.stop(t + dur + 0.02);
+    };
+    const makeTone = (type, f0, f1, dur, peak, offset = 0) => {
+      const osc = ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.setValueAtTime(f0, t + offset);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + offset + dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t + offset);
+      g.gain.linearRampToValueAtTime(peak, t + offset + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + offset + dur);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(t + offset);
+      osc.stop(t + offset + dur + 0.02);
+    };
+    try {
+      if (kind === 'slap') {
+        makeNoise(0.08, 'bandpass', 1450, 1.4, 0.055);
+        makeTone('triangle', 190, 72, 0.07, 0.04);
+      } else if (kind === 'heavy') {
+        makeNoise(0.11, 'bandpass', 950, 1.1, 0.075);
+        makeTone('triangle', 155, 48, 0.12, 0.065);
+      } else if (kind === 'pillow') {
+        makeNoise(0.14, 'lowpass', 520, 0.8, 0.055);
+      } else if (kind === 'tomato') {
+        makeNoise(0.13, 'bandpass', 680, 1.8, 0.055);
+        makeTone('sine', 340, 110, 0.09, 0.03);
+      } else if (kind === 'water') {
+        makeNoise(0.28, 'bandpass', 1900, 0.9, 0.042);
+      } else if (kind === 'toothCrack') {
+        makeNoise(0.05, 'highpass', 2400, 1.0, 0.055);
+        makeTone('square', 980, 320, 0.055, 0.025);
+      } else if (kind === 'toothTick') {
+        makeTone('sine', 960, 1480, 0.09, 0.032);
+      } else if (kind === 'toothPop') {
+        makeTone('sine', 520, 210, 0.12, 0.036);
+      } else if (kind === 'kiss') {
+        makeTone('sine', 380, 820, 0.07, 0.028);
+        makeTone('sine', 640, 280, 0.08, 0.022, 0.05);
+      } else if (kind === 'missile') {
+        makeNoise(0.38, 'lowpass', 360, 0.7, 0.095);
+        makeTone('sine', 120, 34, 0.34, 0.085);
+      } else if (kind === 'dizzy') {
+        makeTone('sine', 420, 680, 0.14, 0.022);
+        makeTone('sine', 680, 390, 0.14, 0.022, 0.12);
+      } else if (kind === 'dress') {
+        makeTone('sine', 660, 990, 0.09, 0.024);
+      } else if (kind === 'achieve') {
+        makeTone('sine', 587.33, 587.33, 0.16, 0.026, 0);
+        makeTone('sine', 739.99, 739.99, 0.16, 0.026, 0.07);
+        makeTone('sine', 880.0, 880.0, 0.24, 0.028, 0.14);
+      }
+    } catch {
+      // Safe silent fallback
+    }
+  }
+
+  // ================================================================
+  // Paket 5: Polaroid Hatıra Kartı & İlk Diş İpucu
+  // ================================================================
+  _maybeShowToothHint() {
+    if (this.toothHintShown || !this.toothHintEl) return;
+    this.toothHintShown = true;
+    this.toothHintEl.hidden = false;
+    if (this.toothHintTimer) clearTimeout(this.toothHintTimer);
+    this.toothHintTimer = setTimeout(() => this._hideToothHint(), 3800);
+  }
+
+  _hideToothHint() {
+    if (this.toothHintTimer) {
+      clearTimeout(this.toothHintTimer);
+      this.toothHintTimer = null;
+    }
+    if (this.toothHintEl) this.toothHintEl.hidden = true;
+  }
+
+  _openSnapshot() {
+    if (!this.snapModal || !this.snapImg) return;
+    const W = 720;
+    const H = 880;
+    const pad = 42;
+    const photoW = W - pad * 2;
+    const photoH = 650;
+
+    const out = document.createElement('canvas');
+    out.width = W;
+    out.height = H;
+    const c = out.getContext('2d');
+
+    // Warm ivory Polaroid paper card
+    c.fillStyle = '#fcf6ee';
+    c.fillRect(0, 0, W, H);
+    c.strokeStyle = 'rgba(180, 152, 128, 0.28)';
+    c.lineWidth = 4;
+    c.strokeRect(2, 2, W - 4, H - 4);
+
+    // Velvet burgundy photo well
+    const bg = c.createRadialGradient(
+      W * 0.5, pad + photoH * 0.45, 40,
+      W * 0.5, pad + photoH * 0.45, photoW * 0.72
+    );
+    bg.addColorStop(0, '#6e2c44');
+    bg.addColorStop(0.65, '#2b1220');
+    bg.addColorStop(1, '#140812');
+    c.fillStyle = bg;
+    c.fillRect(pad, pad, photoW, photoH);
+
+    // Crop centered portrait region directly from live game canvas
+    const srcW = Math.min(this.canvas.width, this.drawW * 1.18 * this.dpr);
+    const srcH = Math.min(this.canvas.height, this.drawH * 1.24 * this.dpr);
+    const srcX = clamp(this.cx * this.dpr - srcW * 0.5, 0, Math.max(0, this.canvas.width - srcW));
+    const srcY = clamp(this.cy * this.dpr - srcH * 0.52, 0, Math.max(0, this.canvas.height - srcH));
+    const scale = Math.min(photoW / Math.max(1, srcW), photoH / Math.max(1, srcH));
+    const dw = srcW * scale;
+    const dh = srcH * scale;
+    c.save();
+    c.beginPath();
+    c.rect(pad, pad, photoW, photoH);
+    c.clip();
+    c.drawImage(this.canvas, srcX, srcY, srcW, srcH, pad + (photoW - dw) * 0.5, pad + (photoH - dh) * 0.5, dw, dh);
+    c.restore();
+
+    // Polaroid handwritten-style caption & stats
+    c.fillStyle = '#2d1420';
+    c.textAlign = 'center';
+    c.font = 'italic 600 44px "Cormorant Garamond", Georgia, serif';
+    c.fillText("Melike'nin Eseri 💅", W * 0.5, pad + photoH + 74);
+
+    const dateStr = new Date().toLocaleDateString('tr-TR', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+    c.fillStyle = '#6c4d59';
+    c.font = '600 22px "Plus Jakarta Sans", sans-serif';
+    c.fillText(`${dateStr} · ${this._formatStatsLine()}`, W * 0.5, pad + photoH + 118);
+
+    const dataUrl = out.toDataURL('image/png');
+    if (this.lastSnapUrl) {
+      URL.revokeObjectURL(this.lastSnapUrl);
+      this.lastSnapUrl = null;
+    }
+    this.snapImg.src = dataUrl;
+    this.snapModal.hidden = false;
+
+    out.toBlob((blob) => {
+      this.lastSnapBlob = blob || null;
+      if (blob) {
+        this.lastSnapUrl = URL.createObjectURL(blob);
+      }
+    }, 'image/png');
+  }
+
+  async _saveSnapshot() {
+    const fileName = 'melikenin-eseri.png';
+    try {
+      if (this.lastSnapBlob && navigator.canShare) {
+        const file = new File([this.lastSnapBlob], fileName, { type: 'image/png' });
+        if (navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: "Melike'nin Eseri 💅",
+          });
+          return;
+        }
+      }
+    } catch {
+      // User cancelled share or unsupported; fall back to download
+    }
+    const a = document.createElement('a');
+    a.href = this.lastSnapUrl || this.snapImg.src;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
   }
 }
