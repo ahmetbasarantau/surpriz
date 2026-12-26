@@ -755,3 +755,104 @@
   border-radius: 10px;
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
 }
+
+/* Drag-Anywhere Photorealistic Accessory Palette */
+.game-dress-tray {
+  position: fixed;
+  left: 50%;
+  bottom: max(14px, calc(env(safe-area-inset-bottom) + 10px));
+  transform: translateX(-50%);
+  z-index: 15;
+  padding: 10px 12px 8px;
+  border-radius: 22px;
+  background: linear-gradient(160deg, rgba(44, 20, 34, 0.88), rgba(24, 12, 22, 0.9));
+  border: 1px solid rgba(255, 224, 204, 0.3);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.52);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  animation: comboPop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.game-dress-tray[hidden] {
+  display: none;
+}
+
+.dress-tray-items {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.dress-item {
+  width: 52px;
+  height: 52px;
+  padding: 5px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 228, 210, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff2e8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.14s ease, background 0.16s ease, border-color 0.16s ease;
+}
+
+.dress-item:active {
+  transform: scale(0.9);
+  background: rgba(255, 214, 188, 0.2);
+  border-color: rgba(255, 224, 192, 0.58);
+}
+
+.dress-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.36));
+}
+
+.dress-item-clear {
+  font-size: 1.15rem;
+  cursor: pointer;
+  background: rgba(200, 62, 88, 0.2);
+  border-color: rgba(255, 162, 182, 0.32);
+}
+
+.dress-tray-hint {
+  margin: 5px 0 0;
+  text-align: center;
+  font-family: var(--font-sans);
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: rgba(255, 238, 224, 0.78);
+  white-space: nowrap;
+}
+
+@media (max-width: 420px) {
+  .game-dress-tray {
+    padding: 8px 10px 7px;
+    border-radius: 18px;
+  }
+
+  .dress-tray-items {
+    gap: 6px;
+  }
+
+  .dress-item {
+    width: 46px;
+    height: 46px;
+    padding: 4px;
+    border-radius: 12px;
+  }
+
+  .dress-tray-hint {
+    font-size: 0.63rem;
+  }
+}

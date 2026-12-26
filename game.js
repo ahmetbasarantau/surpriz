@@ -20,9 +20,14 @@ const ACHIEVEMENTS = [
   { id: 'forgive', emoji: '💕', title: 'Kıyamadım' },
 ];
 
-// Paket 3: Yüz takibli aksesuar döngüsü
-const ACCESSORY_CYCLE = ['none', 'bow', 'glasses', 'crown'];
-const ACCESSORY_ICONS = { none: '🎀', bow: '🎀', glasses: '🕶️', crown: '👑' };
+// Paket 3: Fotogerçekçi sürükle-bırak yüz & omuz takibli aksesuarlar
+const ACCESSORY_META = {
+  bow:     { src: './assets/ahmet/acc-bow.webp?v=29',     sizeMul: 1.05, defAnchor: 'head', defLx: 0.56,  defLy: -1.16, defRot: 0.18 },
+  glasses: { src: './assets/ahmet/acc-glasses.webp?v=29', sizeMul: 1.92, defAnchor: 'head', defLx: 0.0,   defLy: 0.04,  defRot: 0.0 },
+  crown:   { src: './assets/ahmet/acc-crown.webp?v=29',   sizeMul: 1.28, defAnchor: 'head', defLx: 0.0,   defLy: -1.36, defRot: 0.0 },
+  flower:  { src: './assets/ahmet/acc-flower.webp?v=29',  sizeMul: 0.96, defAnchor: 'head', defLx: -0.78, defLy: -0.45, defRot: -0.18 },
+};
+const MAX_ACCESSORIES = 6;
 
 export const VOICE_CLIPS = {
   open: [vUrl('open_01.mp3')],
@@ -405,6 +410,9 @@ export class AhmetGame {
     this.hiiToggle = Math.random() > 0.5;
     this.dressBtn = overlayEl.querySelector('#game-dress-btn');
     this.dressEmojiEl = overlayEl.querySelector('#game-dress-emoji');
+    this.dressTray = overlayEl.querySelector('#game-dress-tray');
+    this.dressItems = Array.from(overlayEl.querySelectorAll('[data-acc]'));
+    this.dressClearBtn = overlayEl.querySelector('#game-dress-clear');
     this.achBtn = overlayEl.querySelector('#game-ach-btn');
     this.achCountEl = overlayEl.querySelector('#game-ach-count');
     this.snapBtn = overlayEl.querySelector('#game-snap-btn');
@@ -430,7 +438,9 @@ export class AhmetGame {
     this.toastQueue = [];
     this.toastTimer = null;
     this.certShown = false;
-    this.accessory = 'none';
+    this.accImgs = {};
+    this.placedAccessories = [];
+    this.dragAcc = null;
     this.flyingAccessories = [];
     this.dizzyEffectTimer = 0;
     this.lastShakeAt = 0;
@@ -867,6 +877,9 @@ export class AhmetGame {
         tomPromise,
         baPromise,
         kissPromise,
+        ...Object.entries(ACCESSORY_META).map(([k, meta]) =>
+          this._loadImg(meta.src, this.accImgs, k)
+        ),
         ...CORE_FRAMES.map((n) => this._loadImg(`./assets/ahmet/${n}.webp?v=18`, this.sprites, n)),
         ...phase1DmgKeys.map((n) => this._loadImg(`./assets/ahmet/dmg1/${n}.webp?v=18`, this.dmg1, n)),
         ...phase1DmgKeys.map((n) => this._loadImg(`./assets/ahmet/dmg2/${n}.webp?v=18`, this.dmg2, n)),
@@ -1009,13 +1022,46 @@ export class AhmetGame {
     this.toolBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
         this.activeTool = btn.dataset.tool;
+        this.dragAcc = null;
         this.toolBtns.forEach((b) => {
           const act = b === btn;
           b.classList.toggle('is-active', act);
           b.setAttribute('aria-pressed', act ? 'true' : 'false');
         });
+        if (this.dressTray) {
+          this.dressTray.hidden = this.activeTool !== 'dress';
+        }
       });
     });
+
+    this.dressItems.forEach((btn) => {
+      btn.addEventListener('pointerdown', (e) => {
+        if (!this.running || !this.spritesReady) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const kind = btn.dataset.acc;
+        if (!ACCESSORY_META[kind]) return;
+        this.dragAcc = {
+          kind,
+          isNew: true,
+          existing: null,
+          pointerId: e.pointerId,
+          sx: e.clientX,
+          sy: e.clientY,
+          x: e.clientX,
+          y: e.clientY - 26,
+          moved: false,
+        };
+      });
+    });
+
+    if (this.dressClearBtn) {
+      this.dressClearBtn.addEventListener('click', () => {
+        this.placedAccessories = [];
+        this.dragAcc = null;
+        this._playFoley('dress');
+      });
+    }
 
     this.trayItems.forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1030,7 +1076,6 @@ export class AhmetGame {
 
     this.waterBtn.addEventListener('click', () => this.launchWater());
     if (this.hiiBtn) this.hiiBtn.addEventListener('click', () => this.triggerHii());
-    if (this.dressBtn) this.dressBtn.addEventListener('click', () => this.cycleAccessory());
     if (this.achBtn) this.achBtn.addEventListener('click', () => this._openAchievements());
     if (this.achCloseBtn) this.achCloseBtn.addEventListener('click', () => { this.achModal.hidden = true; });
     if (this.achModal) {
@@ -1093,6 +1138,28 @@ export class AhmetGame {
         }
       }
 
+      if (this.activeTool === 'dress') {
+        for (let i = this.placedAccessories.length - 1; i >= 0; i--) {
+          const item = this.placedAccessories[i];
+          const tf = this._getPlacedAccessoryScreen(item);
+          if (tf && Math.hypot(x - tf.x, y - tf.y) <= Math.max(36, tf.w * 0.52)) {
+            this.dragAcc = {
+              kind: item.kind,
+              isNew: false,
+              existing: item,
+              pointerId: e.pointerId,
+              sx: x,
+              sy: y,
+              x: tf.x,
+              y: tf.y,
+              moved: false,
+            };
+            return;
+          }
+        }
+        return;
+      }
+
       if (this.activeTool === 'pinch') {
         if (this.ko) return;
         const uv = this._screenToUV(x, y);
@@ -1138,6 +1205,15 @@ export class AhmetGame {
     };
 
     this._onPointerMove = (e) => {
+      if (this.dragAcc && e.pointerId === this.dragAcc.pointerId) {
+        if (Math.hypot(e.clientX - this.dragAcc.sx, e.clientY - this.dragAcc.sy) > 10) {
+          this.dragAcc.moved = true;
+        }
+        this.dragAcc.x = e.clientX;
+        this.dragAcc.y = e.clientY - (this.dragAcc.isNew ? 28 : 10);
+        return;
+      }
+
       if (this.dragTooth && e.pointerId === this.dragTooth.pointerId) {
         const ft = this.dragTooth;
         ft.x = e.clientX;
@@ -1261,6 +1337,24 @@ export class AhmetGame {
     };
 
     this._onPointerUp = (e) => {
+      if (this.dragAcc && e.pointerId === this.dragAcc.pointerId) {
+        const da = this.dragAcc;
+        this.dragAcc = null;
+        if (!da.moved && da.isNew) {
+          this._placeDefaultAccessory(da.kind);
+        } else if (da.moved) {
+          const uv = this._screenToUV(da.x, da.y);
+          if (uv.u >= -0.14 && uv.u <= 1.14 && uv.v >= -0.16 && uv.v <= 1.08) {
+            this._placeAccessoryAt(da.kind, da.x, da.y, da.existing);
+          } else if (da.existing) {
+            const idx = this.placedAccessories.indexOf(da.existing);
+            if (idx !== -1) this.placedAccessories.splice(idx, 1);
+            this._playFoley('dress');
+          }
+        }
+        return;
+      }
+
       if (this.dragTooth && e.pointerId === this.dragTooth.pointerId) {
         const ft = this.dragTooth;
         this.dragTooth = null;
@@ -3483,214 +3577,207 @@ export class AhmetGame {
   }
 
   // ================================================================
-  // Paket 3: Face-Tracked Accessories (bow / heart sunglasses / crown)
+  // Paket 3: Photorealistic Drag-Anywhere Accessories (Head & Shoulders)
   // ================================================================
-  _updateDressBtnUi() {
-    if (this.dressEmojiEl) {
-      this.dressEmojiEl.textContent = ACCESSORY_ICONS[this.accessory] || '🎀';
-    }
-    if (this.dressBtn) {
-      this.dressBtn.classList.toggle('is-active', this.accessory !== 'none');
-    }
-  }
-
-  cycleAccessory() {
-    const idx = ACCESSORY_CYCLE.indexOf(this.accessory);
-    this.accessory = ACCESSORY_CYCLE[(idx + 1) % ACCESSORY_CYCLE.length];
-    this._updateDressBtnUi();
-    this._playFoley('dress');
-    if (this.accessory !== 'none' && this.spritesReady) {
-      const lm = this._getLiveLmk();
-      const pt = this._uvToScreen((lm.le[0] + lm.re[0]) * 0.5, Math.min(lm.le[1], lm.re[1]) - 0.10);
-      for (let i = 0; i < 8; i++) {
-        const a = Math.random() * Math.PI * 2;
-        const spd = 40 + Math.random() * 75;
-        this.particles.push({
-          x: pt.x,
-          y: pt.y,
-          vx: Math.cos(a) * spd,
-          vy: Math.sin(a) * spd - 20,
-          size: 2.2 + Math.random() * 2.5,
-          color: i % 2 === 0 ? '#ffe59c' : '#ffb3c6',
-          age: 0,
-          life: 0.45 + Math.random() * 0.25,
-        });
-      }
-    }
-  }
-
-  _getAccessoryTransform(kind) {
+  _getHeadFrame() {
     const lm = this._getLiveLmk();
     const pLe = this._uvToScreen(lm.le[0], lm.le[1]);
     const pRe = this._uvToScreen(lm.re[0], lm.re[1]);
     const eyeDist = Math.max(32, Math.hypot(pRe.x - pLe.x, pRe.y - pLe.y));
     const headAngle = Math.atan2(pRe.y - pLe.y, pRe.x - pLe.x);
-    const midX = (pLe.x + pRe.x) * 0.5;
-    const midY = (pLe.y + pRe.y) * 0.5;
-    const upX = Math.sin(headAngle);
-    const upY = -Math.cos(headAngle);
-    const rightX = Math.cos(headAngle);
-    const rightY = Math.sin(headAngle);
-
-    if (kind === 'glasses') {
-      return { x: midX, y: midY + eyeDist * 0.04, rot: headAngle, scale: eyeDist };
-    }
-    if (kind === 'bow') {
-      return {
-        x: midX + rightX * eyeDist * 0.52 + upX * eyeDist * 1.18,
-        y: midY + rightY * eyeDist * 0.52 + upY * eyeDist * 1.18,
-        rot: headAngle + 0.18,
-        scale: eyeDist,
-      };
-    }
     return {
-      x: midX + upX * eyeDist * 1.32,
-      y: midY + upY * eyeDist * 1.32,
-      rot: headAngle,
-      scale: eyeDist,
+      midX: (pLe.x + pRe.x) * 0.5,
+      midY: (pLe.y + pRe.y) * 0.5,
+      eyeDist,
+      headAngle,
+      cos: Math.cos(headAngle),
+      sin: Math.sin(headAngle),
     };
   }
 
-  _drawAccessoryShape(ctx, kind, scale) {
-    if (kind === 'bow') {
-      const s = scale * 0.48;
-      ctx.fillStyle = '#ff6b98';
-      ctx.strokeStyle = 'rgba(110, 18, 48, 0.55)';
-      ctx.lineWidth = 1.6;
-      // Left loop
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.bezierCurveTo(-s * 0.9, -s * 0.72, -s * 1.25, s * 0.42, 0, s * 0.18);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // Right loop
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.bezierCurveTo(s * 0.9, -s * 0.72, s * 1.25, s * 0.42, 0, s * 0.18);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // Ribbon tails
-      ctx.beginPath();
-      ctx.moveTo(-s * 0.1, s * 0.12);
-      ctx.lineTo(-s * 0.44, s * 0.85);
-      ctx.lineTo(-s * 0.08, s * 0.68);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(s * 0.1, s * 0.12);
-      ctx.lineTo(s * 0.44, s * 0.85);
-      ctx.lineTo(s * 0.08, s * 0.68);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // Center satin knot
-      ctx.fillStyle = '#ff9cb9';
-      ctx.beginPath();
-      ctx.roundRect(-s * 0.22, -s * 0.18, s * 0.44, s * 0.44, s * 0.16);
-      ctx.fill();
-      ctx.stroke();
-    } else if (kind === 'glasses') {
-      const half = scale * 0.52;
-      const hs = scale * 0.36;
-      // Gold bridge & thin rims
-      ctx.strokeStyle = '#ffd88a';
-      ctx.lineWidth = Math.max(2, scale * 0.05);
-      ctx.beginPath();
-      ctx.moveTo(-half * 0.42, -hs * 0.25);
-      ctx.quadraticCurveTo(0, -hs * 0.52, half * 0.42, -hs * 0.25);
-      ctx.stroke();
-      for (const side of [-1, 1]) {
-        ctx.save();
-        ctx.translate(side * half, 0);
-        const grad = ctx.createLinearGradient(-hs, -hs, hs, hs);
-        grad.addColorStop(0, '#ff77a8');
-        grad.addColorStop(0.55, '#c9184a');
-        grad.addColorStop(1, '#590d22');
-        ctx.fillStyle = grad;
-        ctx.strokeStyle = '#ffe19e';
-        ctx.lineWidth = Math.max(2, scale * 0.045);
-        ctx.beginPath();
-        ctx.moveTo(0, hs * 0.82);
-        ctx.bezierCurveTo(-hs * 1.15, hs * 0.15, -hs * 1.1, -hs * 0.92, 0, -hs * 0.28);
-        ctx.bezierCurveTo(hs * 1.1, -hs * 0.92, hs * 1.15, hs * 0.15, 0, hs * 0.82);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        // Lens glare
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
-        ctx.beginPath();
-        ctx.ellipse(-hs * 0.32, -hs * 0.24, hs * 0.22, hs * 0.1, -0.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+  _spawnAccessorySparkles(x, y) {
+    for (let i = 0; i < 8; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 38 + Math.random() * 72;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 20,
+        size: 2.2 + Math.random() * 2.4,
+        color: i % 2 === 0 ? '#ffe59c' : '#ffb3c6',
+        age: 0,
+        life: 0.44 + Math.random() * 0.24,
+      });
+    }
+  }
+
+  _placeDefaultAccessory(kind) {
+    const meta = ACCESSORY_META[kind];
+    if (!meta) return;
+    // Toggle off if already sitting untouched at default slot, else place/replace
+    const existingIdx = this.placedAccessories.findIndex(
+      (it) => it.kind === kind && it.isDefault
+    );
+    if (existingIdx !== -1) {
+      this.placedAccessories.splice(existingIdx, 1);
+      this._playFoley('dress');
+      return;
+    }
+    const item = {
+      kind,
+      anchor: meta.defAnchor,
+      lx: meta.defLx,
+      ly: meta.defLy,
+      rotOffset: meta.defRot,
+      isDefault: true,
+    };
+    this.placedAccessories.push(item);
+    if (this.placedAccessories.length > MAX_ACCESSORIES) {
+      this.placedAccessories.shift();
+    }
+    this._playFoley('dress');
+    const tf = this._getPlacedAccessoryScreen(item);
+    if (tf) this._spawnAccessorySparkles(tf.x, tf.y);
+  }
+
+  _placeAccessoryAt(kind, sx, sy, existing = null) {
+    const meta = ACCESSORY_META[kind];
+    if (!meta) return;
+    const uv = this._screenToUV(sx, sy);
+    let item = existing;
+    if (!item) {
+      item = { kind, anchor: 'head', lx: 0, ly: 0, u: 0.5, v: 0.5, rotOffset: 0, isDefault: false };
+      this.placedAccessories.push(item);
+      if (this.placedAccessories.length > MAX_ACCESSORIES) {
+        this.placedAccessories.shift();
       }
-    } else if (kind === 'crown') {
-      const w = scale * 0.72;
-      const h = scale * 0.52;
-      const grad = ctx.createLinearGradient(0, -h, 0, h * 0.4);
-      grad.addColorStop(0, '#fff0ad');
-      grad.addColorStop(0.55, '#f2b84b');
-      grad.addColorStop(1, '#b87616');
-      ctx.fillStyle = grad;
-      ctx.strokeStyle = 'rgba(92, 54, 8, 0.65)';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-w * 0.9, h * 0.32);
-      ctx.lineTo(-w * 1.0, -h * 0.62);
-      ctx.lineTo(-w * 0.42, -h * 0.08);
-      ctx.lineTo(0, -h * 0.88);
-      ctx.lineTo(w * 0.42, -h * 0.08);
-      ctx.lineTo(w * 1.0, -h * 0.62);
-      ctx.lineTo(w * 0.9, h * 0.32);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // Tiny jewels
-      const gems = [
-        [-w * 0.46, h * 0.1, '#ff5c8a'],
-        [0, h * 0.06, '#fff8e7'],
-        [w * 0.46, h * 0.1, '#ff5c8a'],
-      ];
-      for (const [gx, gy, col] of gems) {
-        ctx.fillStyle = col;
+    }
+    item.isDefault = false;
+
+    if (uv.v >= 0.66) {
+      // Shoulder / shirt / collar anchor — stays naturally pinned on torso!
+      item.anchor = 'body';
+      item.u = clamp(uv.u, 0.04, 0.96);
+      item.v = clamp(uv.v, 0.66, 0.98);
+      item.rotOffset = uv.u < 0.44 ? -0.14 : uv.u > 0.56 ? 0.14 : 0.0;
+    } else {
+      // Head / hair / face / ear anchor — rotates & tilts smoothly with landmarks!
+      const hf = this._getHeadFrame();
+      const dx = sx - hf.midX;
+      const dy = sy - hf.midY;
+      item.anchor = 'head';
+      item.lx = (dx * hf.cos + dy * hf.sin) / hf.eyeDist;
+      item.ly = (-dx * hf.sin + dy * hf.cos) / hf.eyeDist;
+      item.rotOffset = kind === 'bow' || kind === 'flower' ? (item.lx >= 0 ? 0.14 : -0.14) : 0.0;
+    }
+    // Move to top draw order
+    const idx = this.placedAccessories.indexOf(item);
+    if (idx !== -1 && idx !== this.placedAccessories.length - 1) {
+      this.placedAccessories.splice(idx, 1);
+      this.placedAccessories.push(item);
+    }
+    this._playFoley('dress');
+    this._spawnAccessorySparkles(sx, sy);
+  }
+
+  _getAccessorySize(kind, eyeDist) {
+    const meta = ACCESSORY_META[kind];
+    const img = this.accImgs[kind];
+    const w = eyeDist * (meta ? meta.sizeMul : 1.0);
+    const aspect = img && img.naturalWidth > 0 ? img.naturalHeight / img.naturalWidth : 0.72;
+    return { w, h: w * aspect };
+  }
+
+  _getPlacedAccessoryScreen(item) {
+    const hf = this._getHeadFrame();
+    const { w, h } = this._getAccessorySize(item.kind, hf.eyeDist);
+    if (item.anchor === 'body') {
+      const pt = this._uvToScreen(item.u, item.v);
+      return {
+        x: pt.x,
+        y: pt.y,
+        rot: item.rotOffset + this.recoilRot * 0.35,
+        w,
+        h,
+      };
+    }
+    return {
+      x: hf.midX + (item.lx * hf.cos - item.ly * hf.sin) * hf.eyeDist,
+      y: hf.midY + (item.lx * hf.sin + item.ly * hf.cos) * hf.eyeDist,
+      rot: hf.headAngle + (item.rotOffset || 0),
+      w,
+      h,
+    };
+  }
+
+  _drawAccessories(ctx) {
+    for (const item of this.placedAccessories) {
+      if (this.dragAcc && this.dragAcc.existing === item) continue;
+      const img = this.accImgs[item.kind];
+      if (!img) continue;
+      const tf = this._getPlacedAccessoryScreen(item);
+      ctx.save();
+      ctx.translate(tf.x, tf.y);
+      ctx.rotate(tf.rot);
+      ctx.shadowColor = 'rgba(18, 6, 12, 0.34)';
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 5;
+      ctx.drawImage(img, -tf.w * 0.5, -tf.h * 0.5, tf.w, tf.h);
+      ctx.restore();
+    }
+
+    // Live floating preview while dragging from tray or repositioning
+    if (this.dragAcc && (this.dragAcc.moved || !this.dragAcc.isNew)) {
+      const img = this.accImgs[this.dragAcc.kind];
+      if (img) {
+        const hf = this._getHeadFrame();
+        const { w, h } = this._getAccessorySize(this.dragAcc.kind, hf.eyeDist);
+        ctx.save();
+        ctx.translate(this.dragAcc.x, this.dragAcc.y);
+        // Subtle champagne placement halo
+        const g = ctx.createRadialGradient(0, 0, 6, 0, 0, Math.max(w, h) * 0.62);
+        g.addColorStop(0, 'rgba(255, 224, 196, 0.30)');
+        g.addColorStop(1, 'rgba(255, 224, 196, 0)');
+        ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(gx, gy, Math.max(2.5, scale * 0.06), 0, Math.PI * 2);
+        ctx.arc(0, 0, Math.max(w, h) * 0.62, 0, Math.PI * 2);
         ctx.fill();
+        ctx.shadowColor = 'rgba(18, 6, 12, 0.42)';
+        ctx.shadowBlur = 16;
+        ctx.shadowOffsetY = 8;
+        ctx.scale(1.12, 1.12);
+        ctx.drawImage(img, -w * 0.5, -h * 0.5, w, h);
+        ctx.restore();
       }
     }
   }
 
-  _drawAccessories(ctx) {
-    if (this.accessory === 'none') return;
-    const tf = this._getAccessoryTransform(this.accessory);
-    ctx.save();
-    ctx.translate(tf.x, tf.y);
-    ctx.rotate(tf.rot);
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.32)';
-    ctx.shadowBlur = 10;
-    ctx.shadowOffsetY = 4;
-    this._drawAccessoryShape(ctx, this.accessory, tf.scale);
-    ctx.restore();
-  }
-
   _knockOffAccessory(dirX = 1) {
-    if (this.accessory === 'none') return;
-    const tf = this._getAccessoryTransform(this.accessory);
+    if (this.placedAccessories.length === 0) return;
+    // Prefer knocking off a head-worn accessory first
+    let idx = -1;
+    for (let i = this.placedAccessories.length - 1; i >= 0; i--) {
+      if (this.placedAccessories[i].anchor === 'head') {
+        idx = i;
+        break;
+      }
+    }
+    if (idx === -1) return; // Shoulder pins stay cozy on shirt during slaps!
+    const item = this.placedAccessories.splice(idx, 1)[0];
+    const tf = this._getPlacedAccessoryScreen(item);
     this.flyingAccessories.push({
-      kind: this.accessory,
+      kind: item.kind,
       x: tf.x,
       y: tf.y,
       vx: dirX * (150 + Math.random() * 110),
       vy: -(240 + Math.random() * 100),
       rot: tf.rot,
       vrot: dirX * (8 + Math.random() * 5),
-      scale: tf.scale,
+      w: tf.w,
+      h: tf.h,
       age: 0,
     });
-    this.accessory = 'none';
-    this._updateDressBtnUi();
   }
 
   _updateFlyingAccessories(ctx, dt) {
@@ -3705,10 +3792,12 @@ export class AhmetGame {
         this.flyingAccessories.splice(i, 1);
         continue;
       }
+      const img = this.accImgs[fa.kind];
+      if (!img) continue;
       ctx.save();
       ctx.translate(fa.x, fa.y);
       ctx.rotate(fa.rot);
-      this._drawAccessoryShape(ctx, fa.kind, fa.scale);
+      ctx.drawImage(img, -fa.w * 0.5, -fa.h * 0.5, fa.w, fa.h);
       ctx.restore();
     }
   }
