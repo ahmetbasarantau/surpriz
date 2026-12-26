@@ -23,7 +23,7 @@ const ACHIEVEMENTS = [
 // Paket 3: Fotogerçekçi sürükle-bırak yüz & omuz takibli aksesuarlar
 const ACCESSORY_META = {
   bow:     { src: './assets/ahmet/acc-bow.webp?v=29',     sizeMul: 1.05, defAnchor: 'head', defLx: 0.56,  defLy: -1.16, defRot: 0.18 },
-  glasses: { src: './assets/ahmet/acc-glasses.webp?v=29', sizeMul: 1.92, defAnchor: 'head', defLx: 0.0,   defLy: 0.04,  defRot: 0.0 },
+  glasses: { src: './assets/ahmet/acc-glasses.webp?v=30', sizeMul: 2.08, defAnchor: 'head', defLx: 0.0,   defLy: 0.09,  defRot: 0.0 },
   crown:   { src: './assets/ahmet/acc-crown.webp?v=29',   sizeMul: 1.28, defAnchor: 'head', defLx: 0.0,   defLy: -1.36, defRot: 0.0 },
   flower:  { src: './assets/ahmet/acc-flower.webp?v=29',  sizeMul: 0.96, defAnchor: 'head', defLx: -0.78, defLy: -0.45, defRot: -0.18 },
 };
