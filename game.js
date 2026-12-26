@@ -167,12 +167,14 @@ const ANIMS = {
     { frame: 'idle', hold: 0, fade: 240 },
   ],
   hiiLeft: [
-    { frame: 'look-left', hold: 480, fade: 145 },
-    { frame: 'idle', hold: 0, fade: 175, onEnter: 'hii' },
+    { frame: 'look-left', hold: 80, fade: 145 },
+    { frame: 'look-left', hold: 400, fade: 0, onEnter: 'hii' },
+    { frame: 'idle', hold: 0, fade: 175 },
   ],
   hiiRight: [
-    { frame: 'look-right', hold: 480, fade: 145 },
-    { frame: 'idle', hold: 0, fade: 175, onEnter: 'hii' },
+    { frame: 'look-right', hold: 80, fade: 145 },
+    { frame: 'look-right', hold: 400, fade: 0, onEnter: 'hii' },
+    { frame: 'idle', hold: 0, fade: 175 },
   ],
   smirk: [
     { frame: 'smirk', hold: 920, fade: 210 },
@@ -2795,7 +2797,7 @@ export class AhmetGame {
         if (this.animIdx < this.animQueue.length) {
           const st = this.animQueue[this.animIdx];
           this.animStepTimer = st.hold / 1000;
-          this._transitionTo(st.frame, st.fade);
+          if (st.frame !== this.currFrame) this._transitionTo(st.frame, st.fade);
           if (st.onEnter === 'hii') {
             this.recoilVy -= 14;
             this._sayEntry(HII_QUOTE, true);
