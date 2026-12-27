@@ -46,7 +46,13 @@ def ensure_deps():
         "imageio": "imageio",
         "yaml": "pyyaml",
         "onnxruntime": "onnxruntime-gpu",
+        "onnx": "onnx",
+        "pykalman": "pykalman",
+        "imageio_ffmpeg": "imageio-ffmpeg",
+        "ffmpeg": "ffmpeg-python",
+        "easydict": "easydict",
         "skimage": "scikit-image",
+        "sklearn": "scikit-learn",
         "albumentations": "albumentations",
         "lmdb": "lmdb",
     }
@@ -155,6 +161,7 @@ def stage1_neck_follow_grid(idle_rgba, base_lm, birefnet):
     from src.live_portrait_wrapper import LivePortraitWrapper
     from src.utils.cropper import Cropper
     from src.utils.camera import get_rotation_matrix
+    from src.utils.crop import prepare_paste_back, paste_back
 
     inf_cfg = InferenceConfig()
     crop_cfg = CropConfig()
@@ -172,9 +179,20 @@ def stage1_neck_follow_grid(idle_rgba, base_lm, birefnet):
     x_s_info = wrapper.get_kp_info(I_s)
     f_s = wrapper.extract_feature_3d(I_s)
     x_s = wrapper.transform_keypoint(x_s_info)
-    mask_ori = wrapper.prepare_paste_back(
-        inf_cfg.mask_crop, crop_info["M_c2o"], dsize=(W, H)
-    )
+
+    # Load mask template safely for paste_back
+    mask_crop = getattr(inf_cfg, "mask_crop", None)
+    if mask_crop is None:
+        mpath = os.path.join(lp_dir, "src", "utils", "resources", "mask_template.png")
+        mask_crop = cv2.imread(mpath, cv2.IMREAD_COLOR)
+    mask_ori = prepare_paste_back(mask_crop, crop_info["M_c2o"], dsize=(W, H))
+
+    # Optional: calculate source eye/lip close ratios for realistic wince/grimace
+    try:
+        c_s_eyes = wrapper.calc_eye_close_ratio(crop_info["lmk_crop"][None])
+        c_s_lip = wrapper.calc_lip_close_ratio(crop_info["lmk_crop"][None])
+    except Exception:
+        c_s_eyes, c_s_lip = None, None
 
     # 15 neck-pivoted poses: (filename, yaw, roll, pitch, tx, ty, eye_close, lip_open)
     poses = [
@@ -215,18 +233,21 @@ def stage1_neck_follow_grid(idle_rgba, base_lm, birefnet):
 
             # Optional grimace eye-squint / mouth-open retargeting (safe try/except)
             try:
-                c_eye = torch.tensor([[eye_r, eye_r]], device=x_s.device, dtype=x_s.dtype)
-                c_lip = torch.tensor([[lip_r]], device=x_s.device, dtype=x_s.dtype)
-                d_eye = wrapper.retarget_eye(x_s, c_eye)
-                d_lip = wrapper.retarget_lip(x_s, c_lip)
-                x_d = x_d + d_eye.reshape_as(x_d) + d_lip.reshape_as(x_d)
+                if c_s_eyes is not None:
+                    e_t = torch.tensor([[c_s_eyes[0][0], c_s_eyes[0][1], eye_r]], device=x_s.device, dtype=x_s.dtype)
+                    d_eye = wrapper.retarget_eye(x_s, e_t)
+                    x_d = x_d + d_eye.reshape_as(x_d)
+                if c_s_lip is not None:
+                    l_t = torch.tensor([[c_s_lip[0][0], lip_r]], device=x_s.device, dtype=x_s.dtype)
+                    d_lip = wrapper.retarget_lip(x_s, l_t)
+                    x_d = x_d + d_lip.reshape_as(x_d)
             except Exception:
                 pass
 
             x_d = wrapper.stitching(x_s, x_d)
             out_dict = wrapper.warp_decode(f_s, x_s, x_d)
             I_p = wrapper.parse_output(out_dict["out"])[0]
-            pasted = wrapper.paste_back(I_p, crop_info["M_c2o"], img_rgb, mask_ori)
+            pasted = paste_back(I_p, crop_info["M_c2o"], img_rgb, mask_ori)
             pil_rgb = Image.fromarray(pasted)
             m = matte_birefnet(birefnet, pil_rgb, size=1024)
             rgba = np.clip(
