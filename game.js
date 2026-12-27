@@ -337,8 +337,8 @@ const ITEM_META = {
   missile: { emoji: '🚀', damage: 24, size: 54, spin: 0 },
 };
 
-const GRID_X = 8;
-const GRID_Y = 10;
+const GRID_X = 12;
+const GRID_Y = 14;
 
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
@@ -903,7 +903,7 @@ export class AhmetGame {
       const phase1DmgKeys = ['idle', 'slap-left-2', 'slap-right-2', 'ko-1', 'ko-2'];
       const phase1DmgSet = new Set(phase1DmgKeys);
 
-      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=41')
+      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=42')
         .then((r) => (r.ok ? r.json() : {}))
         .then((d) => {
           this.landmarks = d;
@@ -1064,11 +1064,11 @@ export class AhmetGame {
   _getNeckCell() {
     const gx = clamp((this.neckX + 1) * 2, 0, 4);
     const gy = clamp((this.neckY + 1) * 2, 0, 4);
-    // Tiny hysteresis deadzone prevents boundary flicker while dragging smoothly
-    if (Math.abs(gx - this.neckCurC) > 0.56) {
+    // Tight hysteresis deadzone lets 5x5 LivePortrait poses track smoothly without lag
+    if (Math.abs(gx - this.neckCurC) > 0.42) {
       this.neckCurC = clamp(Math.round(gx), 0, 4);
     }
-    if (Math.abs(gy - this.neckCurR) > 0.56) {
+    if (Math.abs(gy - this.neckCurR) > 0.42) {
       this.neckCurR = clamp(Math.round(gy), 0, 4);
     }
     const r = this.neckCurR;
@@ -1089,8 +1089,8 @@ export class AhmetGame {
 
   _applyNeckDeformUV(u, v) {
     const PIVOT_U = 0.50;
-    const PIVOT_V = 0.74;
-    const wHead = smoothstep(0.82, 0.58, v);
+    const PIVOT_V = 0.77;
+    const wHead = smoothstep(0.84, 0.62, v);
     const ang = this.neckAngle * wHead;
     const cos = Math.cos(ang);
     const sin = Math.sin(ang);
@@ -1099,104 +1099,46 @@ export class AhmetGame {
     let ru = PIVOT_U + du * cos - dv * sin + this.neckStretchX * wHead;
     let rv = PIVOT_V + du * sin + dv * cos + this.neckStretchY * wHead;
 
-    // Localized scalp/hair-only lift strictly above forehead (zero effect on eyes/brows/face)
-    if (v < 0.32 && Math.abs(this.hairTuftX) + Math.abs(this.hairTuftY) > 0.0005) {
-      const wTop = smoothstep(0.32, 0.17, v);
-      const d = Math.hypot(u - this.hairAnchorU, v - this.hairAnchorV);
-      const wHair = wTop * Math.pow(Math.max(0, 1 - d / 0.30), 1.35);
+    // Localized photographic hair-lock pull STRICTLY above forehead (zero effect on brows/eyes/face)
+    if (v < 0.34 && Math.abs(this.hairTuftX) + Math.abs(this.hairTuftY) > 0.0005) {
+      const wTop = smoothstep(0.34, 0.16, v);
+      const d = Math.hypot((u - this.hairAnchorU) * 1.15, (v - this.hairAnchorV) * 1.0);
+      const wHair = wTop * Math.pow(Math.max(0, 1 - d / 0.26), 1.65);
       ru += this.hairTuftX * wHair;
       rv += this.hairTuftY * wHair;
     }
     return { u: ru, v: rv };
   }
 
-  _spawnFallingHairs(count = 1) {
+  _spawnFallingHairs(count = 1, dirX = 0) {
     const root = this._uvToScreen(this.hairAnchorU, this.hairAnchorV);
-    const colors = ['#17100c', '#231812', '#34241b'];
+    const colors = [
+      'rgba(34, 23, 18, 0.54)',
+      'rgba(48, 33, 25, 0.46)',
+      'rgba(64, 46, 35, 0.40)',
+    ];
+    const driftDir = Math.abs(dirX) > 0.1 ? Math.sign(dirX) : (Math.random() > 0.5 ? 1 : -1);
     for (let i = 0; i < count; i++) {
       const side = Math.random() > 0.5 ? 1 : -1;
       this.fallingHairs.push({
-        x: root.x + (Math.random() - 0.5) * 26,
-        y: root.y + (Math.random() - 0.5) * 14,
-        vx: (Math.random() - 0.5) * 44,
-        vy: 12 + Math.random() * 24,
-        len: 14 + Math.random() * 10,
-        curve: side * (4 + Math.random() * 5),
-        lw: 1.1 + Math.random() * 0.4,
+        x: root.x + driftDir * (16 + Math.random() * 18),
+        y: root.y + (Math.random() - 0.5) * 10,
+        vx: driftDir * (22 + Math.random() * 28) + (Math.random() - 0.5) * 18,
+        vy: 14 + Math.random() * 18,
+        len: 10 + Math.random() * 7,
+        curve: side * (1.2 + Math.random() * 2.2),
+        lw: 0.55 + Math.random() * 0.35,
         rot: Math.random() * Math.PI * 2,
-        vrot: side * (0.9 + Math.random() * 1.4),
+        vrot: side * (0.7 + Math.random() * 1.1),
         phase: Math.random() * Math.PI * 2,
         color: colors[Math.floor(Math.random() * colors.length)],
         age: 0,
-        life: 2.5 + Math.random() * 1.0,
+        life: 2.2 + Math.random() * 0.9,
       });
     }
-    if (this.fallingHairs.length > 28) {
-      this.fallingHairs.splice(0, this.fallingHairs.length - 28);
+    if (this.fallingHairs.length > 12) {
+      this.fallingHairs.splice(0, this.fallingHairs.length - 12);
     }
-  }
-
-  _drawHairPullStrands(ctx) {
-    const hg = this.hairGrab;
-    if (!hg) return;
-    const root = this._uvToScreen(this.hairAnchorU, this.hairAnchorV);
-    const dx = hg.curX - root.x;
-    const dy = hg.curY - root.y;
-    const rawDist = Math.hypot(dx, dy);
-    if (rawDist <= 10) return;
-
-    const maxLen = 118;
-    const dist = Math.min(rawDist, maxLen);
-    const ux = dx / rawDist;
-    const uy = dy / rawDist;
-    const tx = root.x + ux * dist;
-    const ty = root.y + uy * dist;
-    const nx = -uy;
-    const ny = ux;
-    const tensionJitter = dist > 55 ? Math.sin(this.time * 42) * 1.4 * ((dist - 55) / 63) : 0;
-
-    const strands = [
-      { off: -11, c: '#17100c', w: 1.5, bow: -7 },
-      { off: -8,  c: '#231812', w: 1.3, bow: -4 },
-      { off: -5,  c: '#34241b', w: 1.2, bow: -2 },
-      { off: -2,  c: '#17100c', w: 1.6, bow: -1 },
-      { off: 0,   c: '#231812', w: 1.7, bow: 0 },
-      { off: 3,   c: '#34241b', w: 1.3, bow: 2 },
-      { off: 6,   c: '#17100c', w: 1.5, bow: 4 },
-      { off: 9,   c: '#231812', w: 1.2, bow: 6 },
-      { off: 11,  c: '#34241b', w: 1.0, bow: 8 },
-      { off: -3.5, c: 'rgba(118, 88, 66, 0.34)', w: 1.0, bow: -2.5 },
-      { off: 4.5,  c: 'rgba(118, 88, 66, 0.34)', w: 1.0, bow: 3.0 },
-    ];
-
-    ctx.save();
-    ctx.lineCap = 'round';
-    for (let i = 0; i < strands.length; i++) {
-      const s = strands[i];
-      const rx = root.x + nx * s.off;
-      const ry = root.y + ny * s.off;
-      const ex = tx + nx * (s.off * 0.14);
-      const ey = ty + ny * (s.off * 0.14);
-      const midFlex = (s.bow * Math.max(0.28, 1 - dist / 145)) + tensionJitter * (i % 2 === 0 ? 1 : -0.6);
-      const cx = (rx + ex) * 0.5 + nx * midFlex;
-      const cy = (ry + ey) * 0.5 + ny * midFlex;
-      ctx.strokeStyle = s.c;
-      ctx.lineWidth = s.w;
-      ctx.beginPath();
-      ctx.moveTo(rx, ry);
-      ctx.quadraticCurveTo(cx, cy, ex, ey);
-      ctx.stroke();
-    }
-
-    // Soft translucent fingertip grip highlight at the pinched tip
-    const g = ctx.createRadialGradient(tx, ty, 1.5, tx, ty, 14);
-    g.addColorStop(0, 'rgba(255, 232, 214, 0.38)');
-    g.addColorStop(1, 'rgba(255, 232, 214, 0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(tx, ty, 14, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
   }
 
   _resetNeckTargets() {
@@ -1394,7 +1336,7 @@ export class AhmetGame {
             lastX: x,
             lastY: y,
             shedAccum: 0,
-            nextShedAt: 95 + Math.random() * 45,
+            nextShedAt: 135 + Math.random() * 65,
           };
           this.neckActive = true;
           this._resetNeckTargets();
@@ -1496,34 +1438,33 @@ export class AhmetGame {
         const rawDy = (hg.curY - hg.startY) / Math.max(120, this.drawH);
 
         // Smooth 5x5 LivePortrait 3D pose selection
-        this.neckTargetX = clamp(rawDx / 0.28, -1, 1);
-        this.neckTargetY = clamp(rawDy / 0.24, -1, 1);
+        this.neckTargetX = clamp(rawDx / 0.24, -1, 1);
+        this.neckTargetY = clamp(rawDy / 0.22, -1, 1);
 
-        // Continuous 60 FPS neck-pivot rotation bridging poses + extra tilt on hard pull
-        const overX = rawDx - clamp(rawDx, -0.28, 0.28);
-        this.neckTargetAngle = clamp(this.neckTargetX * 0.22 + overX * 0.55, -0.44, 0.44);
+        // Generous continuous 60 FPS neck-pivot rotation (~±32°)
+        this.neckTargetAngle = clamp(rawDx * 1.18, -0.56, 0.56);
 
-        // Hard-pull neck elongation ("çok çekince boyundan uzama")
+        // Visible hard-pull neck elongation ("çok çekince boyundan uzama")
         const pullMag = Math.hypot(rawDx, rawDy);
-        if (pullMag > 0.12) {
-          const stretchAmt = Math.tanh((pullMag - 0.12) * 3.1) * 0.20;
+        if (pullMag > 0.08) {
+          const stretchAmt = Math.tanh((pullMag - 0.08) * 3.4) * 0.27;
           this.neckTargetStretchX = (rawDx / pullMag) * stretchAmt;
-          this.neckTargetStretchY = clamp((rawDy / pullMag) * stretchAmt, -0.20, 0.14);
+          this.neckTargetStretchY = clamp((rawDy / pullMag) * stretchAmt, -0.26, 0.16);
         } else {
           this.neckTargetStretchX = 0;
           this.neckTargetStretchY = 0;
         }
 
-        // Localized scalp/hair-only lift toward finger
-        this.hairTargetTuftX = clamp(rawDx * 0.28, -0.075, 0.075);
-        this.hairTargetTuftY = clamp(rawDy * 0.28, -0.085, 0.055);
+        // Photographic hair-lock pull toward finger
+        this.hairTargetTuftX = clamp(rawDx * 0.46, -0.15, 0.15);
+        this.hairTargetTuftY = clamp(rawDy * 0.46, -0.16, 0.08);
 
-        // Gently shed 1–2 delicate individual hair strands while dragging
+        // Gently shed a couple ultra-fine individual hair strands off to the side while dragging
         hg.shedAccum += stepDist;
         if (hg.shedAccum >= hg.nextShedAt) {
           hg.shedAccum = 0;
-          hg.nextShedAt = 105 + Math.random() * 55;
-          this._spawnFallingHairs(1 + (pullMag > 0.28 && Math.random() > 0.45 ? 1 : 0));
+          hg.nextShedAt = 135 + Math.random() * 65;
+          this._spawnFallingHairs(1, rawDx);
         }
 
         this.neckActive = true;
@@ -3021,14 +2962,14 @@ export class AhmetGame {
 
   _drawTexturedTriangle(ctx, img, sx0, sy0, sx1, sy1, sx2, sy2, x0, y0, x1, y1, x2, y2) {
     ctx.save();
-    // Expand ONLY the clip polygon outward by 0.75px from centroid to eliminate diagonal mesh seams
+    // Expand ONLY the clip polygon outward by 0.85px from centroid to eliminate diagonal mesh seams
     const cx = (x0 + x1 + x2) / 3;
     const cy = (y0 + y1 + y2) / 3;
     const expand = (x, y) => {
       const dx = x - cx;
       const dy = y - cy;
       const l = Math.hypot(dx, dy) || 1;
-      return [x + (dx / l) * 0.75, y + (dy / l) * 0.75];
+      return [x + (dx / l) * 0.85, y + (dy / l) * 0.85];
     };
     const [ex0, ey0] = expand(x0, y0);
     const [ex1, ey1] = expand(x1, y1);
@@ -3233,17 +3174,17 @@ export class AhmetGame {
       this.neckY = clamp(this.neckY + this.neckVy * dt, -1, 1);
 
       this.neckAngleV += (k * (this.neckTargetAngle - this.neckAngle) - dmp * this.neckAngleV) * dt;
-      this.neckAngle = clamp(this.neckAngle + this.neckAngleV * dt, -0.52, 0.52);
+      this.neckAngle = clamp(this.neckAngle + this.neckAngleV * dt, -0.62, 0.62);
 
       this.neckStretchVx += (k * (this.neckTargetStretchX - this.neckStretchX) - dmp * this.neckStretchVx) * dt;
       this.neckStretchVy += (k * (this.neckTargetStretchY - this.neckStretchY) - dmp * this.neckStretchVy) * dt;
-      this.neckStretchX = clamp(this.neckStretchX + this.neckStretchVx * dt, -0.24, 0.24);
-      this.neckStretchY = clamp(this.neckStretchY + this.neckStretchVy * dt, -0.24, 0.18);
+      this.neckStretchX = clamp(this.neckStretchX + this.neckStretchVx * dt, -0.30, 0.30);
+      this.neckStretchY = clamp(this.neckStretchY + this.neckStretchVy * dt, -0.28, 0.18);
 
       this.hairTuftVx += (k * (this.hairTargetTuftX - this.hairTuftX) - dmp * this.hairTuftVx) * dt;
       this.hairTuftVy += (k * (this.hairTargetTuftY - this.hairTuftY) - dmp * this.hairTuftVy) * dt;
-      this.hairTuftX = clamp(this.hairTuftX + this.hairTuftVx * dt, -0.095, 0.095);
-      this.hairTuftY = clamp(this.hairTuftY + this.hairTuftVy * dt, -0.105, 0.075);
+      this.hairTuftX = clamp(this.hairTuftX + this.hairTuftVx * dt, -0.17, 0.17);
+      this.hairTuftY = clamp(this.hairTuftY + this.hairTuftVy * dt, -0.18, 0.10);
 
       const posSettled =
         Math.hypot(this.neckX, this.neckY) < 0.008 &&
@@ -3340,9 +3281,6 @@ export class AhmetGame {
       this._composePortrait();
       this._drawMeshSprite(ctx, this.portraitCanvas);
       this._drawAccessories(ctx);
-      if (this.hairGrab) {
-        this._drawHairPullStrands(ctx);
-      }
       if (this.dizzyEffectTimer > 0) {
         this.dizzyEffectTimer = Math.max(0, this.dizzyEffectTimer - dt);
         this._drawDizzyStars(ctx);
