@@ -256,10 +256,14 @@ def load_realvis_pipe():
 
 
 def load_refiner_pipe():
-    from diffusers import AutoPipelineForImageToImage, DPMSolverMultistepScheduler
+    from diffusers import DPMSolverMultistepScheduler
+    try:
+        from diffusers import StableDiffusionXLImg2ImgPipeline as RefinerPipe
+    except Exception:
+        from diffusers import AutoPipelineForImageToImage as RefinerPipe
     try:
         print("Loading SDXL Refiner 1.0 (fp16)...", flush=True)
-        ref = AutoPipelineForImageToImage.from_pretrained(
+        ref = RefinerPipe.from_pretrained(
             "stabilityai/stable-diffusion-xl-refiner-1.0",
             torch_dtype=torch.float16,
             variant="fp16",
@@ -275,7 +279,7 @@ def load_refiner_pipe():
         print("  Loaded SDXL Refiner 1.0 OK!", flush=True)
         return ref, "sdxl-refiner-1.0"
     except Exception as e:
-        print(f"  SDXL Refiner unavailable ({e}); will use RealVisXL detail pass fallback!", flush=True)
+        print(f"  SDXL Refiner unavailable ({e}); will export raw Karras winners!", flush=True)
         return None, "fallback"
 
 
@@ -457,16 +461,27 @@ def run():
     # ================================================================
     # STAGE 1: RealVisXL DPM++ Karras + Multi-Candidate Recursive Critic
     # ================================================================
-    pipe, used_base = load_realvis_pipe()
     stage_masks = {}
+    need_stage1 = False
+    for hp in HAIR_POINTS:
+        for st in PULL_STAGES:
+            tag = f"{hp['id']}_{st['id']}"
+            _, _, mf = build_stage_warp_and_mask(clean_1024, idle_prot_1024, hp["anchor"], hp["dir"], st["inc_r"], st["pull_r"])
+            stage_masks[tag] = mf
+            in_only = (not only_set) or (hp["id"] in only_set)
+            ckpt_img_p = os.path.join(CKPT_DIR, f"{tag}.png")
+            if in_only and (args.force or not os.path.exists(ckpt_img_p) or tag not in scores):
+                need_stage1 = True
+
+    used_base = "checkpoint"
+    if need_stage1:
+        pipe, used_base = load_realvis_pipe()
+    else:
+        pipe = None
+        print("All requested Stage 1 checkpoints exist! Jumping straight to Stage 2 Refiner + Stage 3 export!", flush=True)
 
     for p_idx, hp in enumerate(HAIR_POINTS):
         if only_set and hp["id"] not in only_set:
-            # Ensure masks exist for Stage 3 even if skipping Stage 1
-            for st in PULL_STAGES:
-                tag = f"{hp['id']}_{st['id']}"
-                _, _, mf = build_stage_warp_and_mask(clean_1024, idle_prot_1024, hp["anchor"], hp["dir"], st["inc_r"], st["pull_r"])
-                stage_masks[tag] = mf
             continue
 
         prev_rgb_1024 = clean_1024.copy()
@@ -475,16 +490,17 @@ def run():
         for s_idx, st in enumerate(PULL_STAGES):
             tag = f"{hp['id']}_{st['id']}"
             ckpt_img_p = os.path.join(CKPT_DIR, f"{tag}.png")
-            init_pil, mask_pil, mask_f = build_stage_warp_and_mask(
-                prev_rgb_1024, idle_prot_1024, hp["anchor"], hp["dir"], st["inc_r"], st["pull_r"]
-            )
-            stage_masks[tag] = mask_f
+            mask_f = stage_masks[tag]
 
             if os.path.exists(ckpt_img_p) and not args.force and tag in scores:
                 print(f"  [SKIP ckpt] {tag} score={scores[tag]['score']}", flush=True)
                 prev_rgb_1024 = np.asarray(Image.open(ckpt_img_p).convert("RGB").resize((1024, 1024), Image.LANCZOS))
                 prev_gain = int(scores[tag].get("gain_px", 0))
                 continue
+
+            init_pil, mask_pil, _ = build_stage_warp_and_mask(
+                prev_rgb_1024, idle_prot_1024, hp["anchor"], hp["dir"], st["inc_r"], st["pull_r"]
+            )
 
             best_img = None
             best_sc = None
@@ -542,7 +558,9 @@ def run():
             prev_rgb_1024 = best_img
             prev_gain = int(best_sc["gain_px"])
 
-    del pipe
+    if pipe is not None:
+        del pipe
+    del clip_model, clip_proc
     gc.collect()
     if DEVICE == "cuda":
         torch.cuda.empty_cache()
