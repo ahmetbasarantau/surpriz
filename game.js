@@ -908,7 +908,7 @@ export class AhmetGame {
       const phase1DmgKeys = ['idle', 'slap-left-2', 'slap-right-2', 'ko-1', 'ko-2'];
       const phase1DmgSet = new Set(phase1DmgKeys);
 
-      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=47')
+      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=48')
         .then((r) => (r.ok ? r.json() : {}))
         .then((d) => {
           this.landmarks = d;
@@ -973,7 +973,7 @@ export class AhmetGame {
             for (let c = 3; c <= 5; c++) {
               const k = `head_r${r}_c${c}`;
               centerKeys.add(k);
-              priorityJobs.push(this._loadImg(`./assets/ahmet/head/r${r}_c${c}.webp?v=45`, this.headClean, k));
+              priorityJobs.push(this._loadImg(`./assets/ahmet/head/r${r}_c${c}.webp?v=48`, this.headClean, k));
             }
           }
           return Promise.all(priorityJobs).then(() => {
@@ -984,7 +984,7 @@ export class AhmetGame {
               for (let c = 0; c < 9; c++) {
                 const k = `head_r${r}_c${c}`;
                 if (!centerKeys.has(k)) {
-                  restClean.push(this._loadImg(`./assets/ahmet/head/r${r}_c${c}.webp?v=45`, this.headClean, k));
+                  restClean.push(this._loadImg(`./assets/ahmet/head/r${r}_c${c}.webp?v=48`, this.headClean, k));
                 }
               }
             }
@@ -993,7 +993,7 @@ export class AhmetGame {
               for (let r = 0; r < 7; r++) {
                 for (let c = 0; c < 9; c++) {
                   const k = `head_r${r}_c${c}`;
-                  const fn = `r${r}_c${c}.webp?v=45`;
+                  const fn = `r${r}_c${c}.webp?v=48`;
                   this._loadImg(`./assets/ahmet/head/dmg1/${fn}`, this.headDmg1, k);
                   this._loadImg(`./assets/ahmet/head/dmg2/${fn}`, this.headDmg2, k);
                   this._loadImg(`./assets/ahmet/head/soot/${fn}`, this.headSoot, k);
@@ -1146,57 +1146,6 @@ export class AhmetGame {
       x: px0 + this.headOffX * this.drawW + rx * cos - ry * sin,
       y: py0 + this.headOffY * this.drawH + rx * sin + ry * cos,
     };
-  }
-
-  _compositeHairFlinch(pCtx, lm, pw, ph) {
-    const flinchImg = this.sprites['hurt-1'];
-    if (!flinchImg || !lm) return;
-    const fLm = this.landmarks['hurt-1'] || DEFAULT_LMK;
-    const eyeDist = Math.max(0.08, Math.hypot(lm.re[0] - lm.le[0], lm.re[1] - lm.le[1])) * pw;
-    const fEyeDist = Math.max(0.08, Math.hypot(fLm.re[0] - fLm.le[0], fLm.re[1] - fLm.le[1])) * pw;
-    const curEx = (lm.le[0] + lm.re[0]) * 0.5 * pw;
-    const curEy = (lm.le[1] + lm.re[1]) * 0.5 * ph;
-    const fEx = (fLm.le[0] + fLm.re[0]) * 0.5 * pw;
-    const fEy = (fLm.le[1] + fLm.re[1]) * 0.5 * ph;
-    const curAng = Math.atan2(lm.re[1] - lm.le[1], lm.re[0] - lm.le[0]);
-    const fAng = Math.atan2(fLm.re[1] - fLm.le[1], fLm.re[0] - fLm.le[0]);
-    const sc = eyeDist / fEyeDist;
-
-    const lCtx = this.lCtx;
-    lCtx.clearRect(0, 0, pw, ph);
-    lCtx.save();
-    lCtx.translate(curEx, curEy);
-    lCtx.rotate(curAng - fAng);
-    lCtx.scale(sc, sc);
-    lCtx.translate(-fEx, -fEy);
-    lCtx.drawImage(flinchImg, 0, 0, pw, ph);
-    lCtx.restore();
-
-    if (!this.maskCanvas) {
-      this.maskCanvas = document.createElement('canvas');
-      this.maskCanvas.width = pw;
-      this.maskCanvas.height = ph;
-      this.mCtx = this.maskCanvas.getContext('2d');
-    }
-    const mCtx = this.mCtx;
-    mCtx.clearRect(0, 0, pw, ph);
-    mCtx.globalCompositeOperation = 'source-over';
-    const mx = (lm.ml[0] + lm.mr[0]) * 0.5 * pw;
-    const my = (lm.ml[1] + lm.mr[1]) * 0.5 * ph;
-    // Softly blend ONLY eyes/brows + mouth wince so hair, ears, cheeks, and neck remain untouched
-    this._stampMaskEllipse(mCtx, lm.le[0] * pw, lm.le[1] * ph - eyeDist * 0.08, eyeDist * 0.44, eyeDist * 0.36, 1.0);
-    this._stampMaskEllipse(mCtx, lm.re[0] * pw, lm.re[1] * ph - eyeDist * 0.08, eyeDist * 0.44, eyeDist * 0.36, 1.0);
-    this._stampMaskEllipse(mCtx, mx, my, eyeDist * 0.46, eyeDist * 0.32, 0.92);
-
-    lCtx.globalCompositeOperation = 'destination-in';
-    lCtx.drawImage(this.maskCanvas, 0, 0);
-    lCtx.globalCompositeOperation = 'source-over';
-
-    pCtx.save();
-    pCtx.globalCompositeOperation = 'source-atop';
-    pCtx.globalAlpha = clamp(this.hairFlinch * 0.82, 0, 0.82);
-    pCtx.drawImage(this.layerCanvas, 0, 0);
-    pCtx.restore();
   }
 
   _drawFlinchEmote(ctx) {
@@ -2970,12 +2919,9 @@ export class AhmetGame {
     const alpha = easeOutCubic(this.fadeT);
     const lm = this._getLiveLmk();
 
-    // 1) Base clean portrait (V4 separate head-object OR normal full-frame sprite cross-fade)
+    // 1) Base clean portrait (V7 3D-flinch head-object OR normal full-frame sprite cross-fade)
     if (useNeck) {
       this._drawNeckBilinear(pCtx, this.headClean, pw, ph);
-      if (this.hairFlinch > 0.02 && this.sprites['hurt-1']) {
-        this._compositeHairFlinch(pCtx, lm, pw, ph);
-      }
     } else {
       this._drawCrossFaded(pCtx, this.sprites, this.sprites.idle, pw, ph, alpha);
     }
