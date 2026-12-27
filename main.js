@@ -1,5 +1,5 @@
-import { BouquetCanvas } from './bouquet.js?v=55';
-import { MusicBoxAudio } from './audio.js?v=55';
+import { BouquetCanvas } from './bouquet.js?v=56';
+import { MusicBoxAudio } from './audio.js?v=56';
 
 const giftStage = document.getElementById('gift-stage');
 const giftBtn = document.getElementById('gift-btn');
@@ -216,73 +216,90 @@ function attachGyroListener() {
   );
 }
 
+let orientPermGranted = false;
 let motionPermGranted = false;
-let motionPermGestureTried = false;
+let motionPermOpenAttempted = false;
 
-function needsMotionPermission() {
+function hasOrientPermApi() {
   return (
-    (typeof DeviceOrientationEvent !== 'undefined' &&
-      typeof DeviceOrientationEvent.requestPermission === 'function') ||
-    (typeof DeviceMotionEvent !== 'undefined' &&
-      typeof DeviceMotionEvent.requestPermission === 'function')
+    typeof DeviceOrientationEvent !== 'undefined' &&
+    typeof DeviceOrientationEvent.requestPermission === 'function'
   );
 }
 
-function requestMotionPermissions(fromGesture = false) {
-  if (motionPermGranted) return;
-  if (fromGesture) {
-    if (motionPermGestureTried) return;
-    motionPermGestureTried = true;
+function hasMotionPermApi() {
+  return (
+    typeof DeviceMotionEvent !== 'undefined' &&
+    typeof DeviceMotionEvent.requestPermission === 'function'
+  );
+}
+
+function needsMotionPermission() {
+  return hasOrientPermApi() || hasMotionPermApi();
+}
+
+function isAllMotionGranted() {
+  return (
+    (!hasOrientPermApi() || orientPermGranted) &&
+    (!hasMotionPermApi() || motionPermGranted)
+  );
+}
+
+function requestMotionPermissions(fromOpenGift = false) {
+  if (isAllMotionGranted()) return;
+  if (fromOpenGift) {
+    if (motionPermOpenAttempted) return;
+    motionPermOpenAttempted = true;
   }
 
-  const jobs = [];
-  if (
-    typeof DeviceOrientationEvent !== 'undefined' &&
-    typeof DeviceOrientationEvent.requestPermission === 'function'
-  ) {
-    jobs.push(
-      DeviceOrientationEvent.requestPermission()
-        .then((res) => {
-          if (res === 'granted') {
-            motionPermGranted = true;
-            attachGyroListener();
-          }
-        })
-        .catch(() => {})
-    );
+  if (hasOrientPermApi() && !orientPermGranted) {
+    DeviceOrientationEvent.requestPermission()
+      .then((res) => {
+        if (res === 'granted') {
+          orientPermGranted = true;
+          attachGyroListener();
+        }
+      })
+      .catch(() => {});
   } else {
-    motionPermGranted = true;
+    orientPermGranted = true;
     attachGyroListener();
   }
 
-  if (
-    typeof DeviceMotionEvent !== 'undefined' &&
-    typeof DeviceMotionEvent.requestPermission === 'function'
-  ) {
-    jobs.push(DeviceMotionEvent.requestPermission().catch(() => {}));
+  if (hasMotionPermApi() && !motionPermGranted) {
+    DeviceMotionEvent.requestPermission()
+      .then((res) => {
+        if (res === 'granted') {
+          motionPermGranted = true;
+        }
+      })
+      .catch(() => {});
+  } else {
+    motionPermGranted = true;
   }
 }
 
 if (needsMotionPermission()) {
-  // Attempt immediately on page load (works on permissive environments)
+  // 1) Try automatically on page load
   requestMotionPermissions(false);
 
-  // Fallback for iOS Safari/WebView which silently blocks non-gesture requests:
-  // retry once on the very first touch on the welcome screen (no extra button)
+  // 2) If not granted yet, retry on first touch anywhere outside the gift box
   const onFirstTouch = (e) => {
-    if (motionPermGranted || motionPermGestureTried) {
+    if (isAllMotionGranted()) {
       window.removeEventListener('touchend', onFirstTouch, true);
       window.removeEventListener('click', onFirstTouch, true);
       return;
     }
     if (!opened && giftBtn && giftBtn.contains(e.target)) return;
-    requestMotionPermissions(true);
+    requestMotionPermissions(false);
     window.removeEventListener('touchend', onFirstTouch, true);
     window.removeEventListener('click', onFirstTouch, true);
   };
   window.addEventListener('touchend', onFirstTouch, true);
   window.addEventListener('click', onFirstTouch, true);
 } else {
+  orientPermGranted = true;
+  motionPermGranted = true;
   attachGyroListener();
 }
 
@@ -476,6 +493,11 @@ function openGift() {
   if (opened) return;
   opened = true;
 
+  // 3) Verify permission status; if auto/early request didn't grant it, request on gift click
+  if (needsMotionPermission() && !isAllMotionGranted()) {
+    requestMotionPermissions(true);
+  }
+
   // Start Nilüfer - Ta Uzak Yollardan synchronously inside the click gesture
   audio.startMusic();
   updateAudioUi(true);
@@ -595,7 +617,7 @@ audioBtn.addEventListener('click', () => {
 if (gameOpenBtn && gameOverlay) {
   gameOpenBtn.addEventListener('click', async () => {
     if (!ahmetGame) {
-      const mod = await import('./game.js?v=55');
+      const mod = await import('./game.js?v=56');
       ahmetGame = new mod.AhmetGame({
         overlayEl: gameOverlay,
         onClose: () => {
