@@ -462,7 +462,7 @@ export class AhmetGame {
     this.hairGrab = null;
     this.neckActive = false;
     this.headReady = false;
-    this.headPivot = { u: 0.4954, v: 0.72 };
+    this.headPivot = { u: 0.4954, v: 0.76 };
     this.hairBbox = [0.3287, 0.1267, 0.718, 0.4601];
     this.neckX = 0;         // -1 (left) .. +1 (right) for 5x5 LivePortrait pose
     this.neckY = 0;         // -1 (up)   .. +1 (down)  for 5x5 LivePortrait pose
@@ -899,7 +899,7 @@ export class AhmetGame {
       const phase1DmgKeys = ['idle', 'slap-left-2', 'slap-right-2', 'ko-1', 'ko-2'];
       const phase1DmgSet = new Set(phase1DmgKeys);
 
-      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=43')
+      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=44')
         .then((r) => (r.ok ? r.json() : {}))
         .then((d) => {
           this.landmarks = d;
@@ -950,10 +950,10 @@ export class AhmetGame {
         // Preload V4 3-layer separate head-object rig + stationary shirt sandwich + photorealistic hair lock
         (() => {
           const jobs = [
-            this._loadImg('./assets/ahmet/torso_back.webp?v=43', null, '').then((im) => { this.torsoBack = im; }),
-            this._loadImg('./assets/ahmet/shirt_front.webp?v=43', null, '').then((im) => { this.shirtFront = im; }),
-            this._loadImg('./assets/ahmet/shirt_chest.webp?v=43', null, '').then((im) => { this.shirtChest = im; }),
-            this._loadImg('./assets/ahmet/hair-lock.webp?v=43', null, '').then((im) => { this.hairLock = im; }),
+            this._loadImg('./assets/ahmet/torso_back.webp?v=44', null, '').then((im) => { this.torsoBack = im; }),
+            this._loadImg('./assets/ahmet/shirt_front.webp?v=44', null, '').then((im) => { this.shirtFront = im; }),
+            this._loadImg('./assets/ahmet/shirt_chest.webp?v=44', null, '').then((im) => { this.shirtChest = im; }),
+            this._loadImg('./assets/ahmet/hair-lock.webp?v=44', null, '').then((im) => { this.hairLock = im; }),
           ];
           for (let r = 0; r < 5; r++) {
             for (let c = 0; c < 5; c++) {
@@ -1137,8 +1137,8 @@ export class AhmetGame {
       ctx.translate(root.x, root.y);
       ctx.rotate(this.hairPullAng);
       ctx.scale(1, flipY);
-      // Tuck feathered left root slightly deep inside Ahmet's real hair for seamless attachment
-      ctx.drawImage(this.hairLock, -drawLen * 0.22, -drawH * 0.5, drawLen, drawH);
+      // Tuck feathered left root deeper inside Ahmet's real hair for seamless attachment
+      ctx.drawImage(this.hairLock, -drawLen * 0.28, -drawH * 0.5, drawLen, drawH);
       ctx.restore();
     }
 
@@ -1480,9 +1480,9 @@ export class AhmetGame {
         // Continuous springy head rotation inside stationary collar (±19.5°)
         this.neckTargetAngle = clamp(rawDx * 0.62, -0.34, 0.34);
 
-        // Gentle springy separate-head translation on hard pull (shirt stays 100% locked!)
-        this.headTargetOffX = clamp(Math.tanh(rawDx * 2.6) * 0.055, -0.055, 0.055);
-        this.headTargetOffY = clamp(Math.tanh(rawDy * 2.4) * 0.058, -0.062, 0.022);
+        // Gentle springy separate-head translation keeping neck deeply seated inside collar!
+        this.headTargetOffX = clamp(Math.tanh(rawDx * 2.4) * 0.032, -0.032, 0.032);
+        this.headTargetOffY = clamp(Math.tanh(rawDy * 2.4) * 0.052, -0.056, 0.018);
 
         // Aim & extend photorealistic hair-lock.webp from exact touched scalp point toward finger
         const root = this._getHeadPointScreen(this.hairAnchorU, this.hairAnchorV);
