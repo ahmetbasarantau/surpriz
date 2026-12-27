@@ -536,6 +536,8 @@ export class AhmetGame {
     this.fxBandAid = null;
     this.fxKiss = null;
     this.fxPillow = null;
+    this.fxWaterSplash = null;
+    this.fxFeather = null;
     this.kissSlotIdx = 0;
     this.landmarks = {};
 
@@ -623,6 +625,7 @@ export class AhmetGame {
     this.tomatoMarks = []; // [{ u, v, scale, rot, drip }]
     this.waterDrops = [];
     this.waterSplashes = [];
+    this.waterBurstAnims = [];
     this.kissMarks = [];
     this.particles = [];
     this.impactArcs = [];
@@ -920,7 +923,7 @@ export class AhmetGame {
       const phase1DmgKeys = ['idle', 'slap-left-2', 'slap-right-2', 'ko-1', 'ko-2'];
       const phase1DmgSet = new Set(phase1DmgKeys);
 
-      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=52')
+      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=53')
         .then((r) => (r.ok ? r.json() : {}))
         .then((d) => {
           this.landmarks = d;
@@ -941,6 +944,12 @@ export class AhmetGame {
       const pillowPromise = this._loadImg('./assets/ahmet/fx-pillow.webp?v=49', null, '').then((im) => {
         this.fxPillow = im;
       });
+      const waterSplashPromise = this._loadImg('./assets/ahmet/fx-water-splash.webp?v=53', null, '').then((im) => {
+        this.fxWaterSplash = im;
+      });
+      const featherPromise = this._loadImg('./assets/ahmet/fx-feather.webp?v=53', null, '').then((im) => {
+        this.fxFeather = im;
+      });
 
       await Promise.all([
         lmkPromise,
@@ -948,6 +957,8 @@ export class AhmetGame {
         baPromise,
         kissPromise,
         pillowPromise,
+        waterSplashPromise,
+        featherPromise,
         ...Object.entries(ACCESSORY_META).map(([k, meta]) =>
           this._loadImg(meta.src, this.accImgs, k)
         ),
@@ -2378,6 +2389,20 @@ export class AhmetGame {
     this._sayPool(QUOTES.water, true);
     this._applyDamage(4);
 
+    // Nano Banana photorealistic crystal water splash crown burst
+    if (this.fxWaterSplash) {
+      this.waterBurstAnims.push({
+        x: tx,
+        y: ty,
+        rot: (Math.random() - 0.5) * 1.4,
+        age: 0,
+        life: 0.56,
+        startScale: 0.28,
+        endScale: 1.16,
+        size: Math.min(340, this.drawW * 0.92),
+      });
+    }
+
     // Velocity-aligned liquid splash streaks instead of flat circular particles
     for (let i = 0; i < 26; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -2620,17 +2645,17 @@ export class AhmetGame {
     } else if (pr.type === 'pillow') {
       this._playFoley('pillow');
       this._playAnim('jabAnnoyed', true);
-      for (let i = 0; i < 24; i++) {
+      for (let i = 0; i < 26; i++) {
         this.feathers.push({
-          x: pr.tx + (Math.random() - 0.5) * 32,
-          y: pr.ty + (Math.random() - 0.5) * 24,
-          vx: (Math.random() - 0.5) * 210,
-          vy: -(40 + Math.random() * 110),
+          x: pr.tx + (Math.random() - 0.5) * 44,
+          y: pr.ty + (Math.random() - 0.5) * 32,
+          vx: (Math.random() - 0.5) * 230,
+          vy: -(45 + Math.random() * 125),
           rot: Math.random() * Math.PI * 2,
-          vrot: (Math.random() - 0.5) * 3.2,
-          size: 7 + Math.random() * 9,
+          vrot: (Math.random() - 0.5) * 3.0,
+          size: 16 + Math.random() * 14,
           age: 0,
-          life: 1.6 + Math.random() * 1.1,
+          life: 1.8 + Math.random() * 1.2,
         });
       }
     } else if (pr.type === 'tomato') {
@@ -2683,6 +2708,7 @@ export class AhmetGame {
     this.tomatoMarks = [];
     this.waterDrops = [];
     this.waterSplashes = [];
+    this.waterBurstAnims = [];
     this.wetLevel = 0;
     this.sootLevel = 0;
     this.toothBroken = false;
@@ -3650,6 +3676,29 @@ export class AhmetGame {
       }
     }
 
+    // Nano Banana photorealistic water splash crown bursts
+    for (let i = this.waterBurstAnims.length - 1; i >= 0; i--) {
+      const wb = this.waterBurstAnims[i];
+      wb.age += dt;
+      if (wb.age >= wb.life) {
+        this.waterBurstAnims.splice(i, 1);
+        continue;
+      }
+      if (!this.fxWaterSplash) continue;
+      const t = wb.age / wb.life;
+      const ease = 1 - Math.pow(1 - t, 3);
+      const sc = lerp(wb.startScale, wb.endScale, ease);
+      const alpha = t < 0.14 ? t / 0.14 : Math.max(0, 1 - (t - 0.14) / 0.86);
+      const sz = wb.size * sc;
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.globalAlpha = alpha * 0.94;
+      ctx.translate(wb.x, wb.y + 24 * t);
+      ctx.rotate(wb.rot);
+      ctx.drawImage(this.fxWaterSplash, -sz * 0.5, -sz * 0.5, sz, sz);
+      ctx.restore();
+    }
+
     // Velocity-aligned liquid splash streaks
     for (let i = this.waterSplashes.length - 1; i >= 0; i--) {
       const sp = this.waterSplashes[i];
@@ -4063,19 +4112,26 @@ export class AhmetGame {
         this.feathers.splice(i, 1);
         continue;
       }
-      f.vy += 55 * dt;
-      f.vx *= Math.pow(0.4, dt);
-      f.x += (f.vx + Math.sin(this.time * 3 + f.rot) * 28) * dt;
+      f.vy += 42 * dt;
+      f.vx *= Math.pow(0.32, dt);
+      f.vy *= Math.pow(0.72, dt);
+      f.x += (f.vx + Math.sin(this.time * 3.1 + f.rot) * 32) * dt;
       f.y += f.vy * dt;
-      f.rot += f.vrot * dt;
+      f.rot += (f.vrot + Math.cos(this.time * 2.4 + f.age * 2) * 0.6) * dt;
+      const t = f.age / f.life;
+      const alpha = t > 0.68 ? Math.max(0, 1 - (t - 0.68) / 0.32) : 1;
       ctx.save();
       ctx.translate(f.x, f.y);
       ctx.rotate(f.rot);
-      ctx.globalAlpha = 1 - f.age / f.life;
-      ctx.fillStyle = 'rgba(255, 252, 248, 0.9)';
-      ctx.beginPath();
-      ctx.ellipse(0, 0, f.size, f.size * 0.34, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.globalAlpha = alpha * 0.96;
+      if (this.fxFeather) {
+        ctx.drawImage(this.fxFeather, -f.size * 0.5, -f.size * 0.5, f.size, f.size);
+      } else {
+        ctx.fillStyle = 'rgba(255, 252, 248, 0.9)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, f.size * 0.5, f.size * 0.17, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
 
