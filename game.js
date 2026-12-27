@@ -4,7 +4,7 @@
 // Voice recording slots are intentionally left empty so the user can drop in
 // their own short clips later (no synthetic game SFX per request).
 
-const VOICE_VER = 'v=26';
+const VOICE_VER = 'v=50';
 const vUrl = (file) => `./assets/ahmet/voices/${file}?${VOICE_VER}`;
 
 // Paket 4 (Deneysel): Beğenilmezse false yapıp tek satırda kapatılabilir.
@@ -32,7 +32,8 @@ const MAX_ACCESSORIES = 6;
 export const VOICE_CLIPS = {
   open: [vUrl('open_01.mp3')],
   hii: [vUrl('hii_01.mp3')],
-  slap: [1, 2, 3, 4, 5].map((i) => vUrl(`slap_0${i}.mp3`)),
+  slap: [1, 2, 3, 4, 5, 6].map((i) => vUrl(`slap_0${i}.mp3`)),
+  hair: [1, 2, 3, 4, 5].map((i) => vUrl(`hair_0${i}.mp3`)).concat(vUrl('pinchshake_01.mp3')),
   water: [1, 2, 3, 4].map((i) => vUrl(`water_0${i}.mp3`)),
   throw: [1, 2, 3].map((i) => vUrl(`slipper_0${i}.mp3`)),
   pinch: [1, 2, 3, 4].map((i) => vUrl(`pinch_0${i}.mp3`)),
@@ -224,6 +225,7 @@ const QUOTES = {
     { text: 'Daha sert vuramıyon mu len', audio: vUrl('slap_03.mp3') },
     { text: 'Böyle ölmem füze at füze', audio: vUrl('slap_04.mp3') },
     { text: 'Senin pamuk ellerin acıtmaz ki', audio: vUrl('slap_05.mp3') },
+    { text: 'Karıma vurdular karnım aarıyo böğrüme vurdular böğrüm ağrıyo', audio: vUrl('slap_06.mp3') },
   ],
   nose: [
     { text: 'Al kırdın kırdıııın', audio: vUrl('nose_01.mp3') },
@@ -309,6 +311,14 @@ const QUOTES = {
     { text: 'Oturmadı bidaa tak', audio: vUrl('toothfix_04.mp3'), rejectTooth: true },
     { text: 'Çok iyi oldu ya hepsini baştan taksana', audio: vUrl('toothfix_05.mp3') },
     { text: 'Az bali sür de düşmesin', audio: vUrl('toothfix_06.mp3') },
+  ],
+  hair: [
+    { text: 'İiizmirin dağlarında çiçekler açaaar', audio: vUrl('hair_01.mp3') },
+    { text: 'Aaaa kel kaldımm', audio: vUrl('hair_02.mp3') },
+    { text: 'Dur kaza yapcaz duurr', audio: vUrl('hair_03.mp3') },
+    { text: 'Disko disko partizanii', audio: vUrl('hair_04.mp3') },
+    { text: 'Ahmuut oldu kel mahmuut', audio: vUrl('hair_05.mp3') },
+    { text: 'Koparcan koparcaann', audio: vUrl('pinchshake_01.mp3') },
   ],
   pinchShake: [
     { text: 'Koparcan koparcaann', audio: vUrl('pinchshake_01.mp3') },
@@ -910,7 +920,7 @@ export class AhmetGame {
       const phase1DmgKeys = ['idle', 'slap-left-2', 'slap-right-2', 'ko-1', 'ko-2'];
       const phase1DmgSet = new Set(phase1DmgKeys);
 
-      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=49')
+      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=50')
         .then((r) => (r.ok ? r.json() : {}))
         .then((d) => {
           this.landmarks = d;
@@ -1499,7 +1509,7 @@ export class AhmetGame {
           this.animQueue = [];
           this.idleActionTimer = 1.6;
           this.idleTauntTimer = 6.5 + Math.random() * 3.5;
-          this._sayPoolIfQuiet(QUOTES.pinchShake, 420);
+          this._sayPoolIfQuiet(QUOTES.hair, 420);
           return;
         }
       }
@@ -1624,7 +1634,7 @@ export class AhmetGame {
 
         this.neckActive = true;
         if (stepDist > 18) {
-          this._sayPoolIfQuiet(QUOTES.pinchShake, 520);
+          this._sayPoolIfQuiet(QUOTES.hair, 520);
         }
         return;
       }
