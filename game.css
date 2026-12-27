@@ -391,6 +391,21 @@
   transform: scale(1.06);
 }
 
+.tray-item-img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
+}
+
+#game-throw-emoji img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  vertical-align: middle;
+}
+
 /* KO Recovery Banner */
 .game-ko-banner {
   position: fixed;

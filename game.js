@@ -525,6 +525,7 @@ export class AhmetGame {
     this.fxTomato = null;
     this.fxBandAid = null;
     this.fxKiss = null;
+    this.fxPillow = null;
     this.kissSlotIdx = 0;
     this.landmarks = {};
 
@@ -611,6 +612,7 @@ export class AhmetGame {
     // FX collections
     this.tomatoMarks = []; // [{ u, v, scale, rot, drip }]
     this.waterDrops = [];
+    this.waterSplashes = [];
     this.kissMarks = [];
     this.particles = [];
     this.impactArcs = [];
@@ -908,7 +910,7 @@ export class AhmetGame {
       const phase1DmgKeys = ['idle', 'slap-left-2', 'slap-right-2', 'ko-1', 'ko-2'];
       const phase1DmgSet = new Set(phase1DmgKeys);
 
-      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=48')
+      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=49')
         .then((r) => (r.ok ? r.json() : {}))
         .then((d) => {
           this.landmarks = d;
@@ -926,12 +928,16 @@ export class AhmetGame {
       const kissPromise = this._loadImg('./assets/ahmet/fx-kiss.webp?v=18', null, '').then((im) => {
         this.fxKiss = im;
       });
+      const pillowPromise = this._loadImg('./assets/ahmet/fx-pillow.webp?v=49', null, '').then((im) => {
+        this.fxPillow = im;
+      });
 
       await Promise.all([
         lmkPromise,
         tomPromise,
         baPromise,
         kissPromise,
+        pillowPromise,
         ...Object.entries(ACCESSORY_META).map(([k, meta]) =>
           this._loadImg(meta.src, this.accImgs, k)
         ),
@@ -1365,7 +1371,11 @@ export class AhmetGame {
     this.trayItems.forEach((btn) => {
       btn.addEventListener('click', () => {
         this.selectedItem = btn.dataset.item;
-        this.throwEmojiEl.textContent = ITEM_META[this.selectedItem].emoji;
+        if (this.selectedItem === 'pillow') {
+          this.throwEmojiEl.innerHTML = '<img src="./assets/ahmet/fx-pillow.webp?v=49" alt="Yastık" />';
+        } else {
+          this.throwEmojiEl.textContent = ITEM_META[this.selectedItem].emoji;
+        }
         this.trayItems.forEach((b) =>
           b.classList.toggle('is-selected', b === btn)
         );
@@ -2358,33 +2368,47 @@ export class AhmetGame {
     this._sayPool(QUOTES.water, true);
     this._applyDamage(4);
 
-    for (let i = 0; i < 30; i++) {
+    // Velocity-aligned liquid splash streaks instead of flat circular particles
+    for (let i = 0; i < 26; i++) {
       const a = Math.random() * Math.PI * 2;
-      const spd = 90 + Math.random() * 260;
-      this.particles.push({
-        x: tx,
-        y: ty,
+      const spd = 125 + Math.random() * 290;
+      this.waterSplashes.push({
+        x: tx + (Math.random() - 0.5) * 18,
+        y: ty + (Math.random() - 0.5) * 14,
         vx: Math.cos(a) * spd,
-        vy: Math.sin(a) * spd - 60,
-        size: 3.5 + Math.random() * 6,
-        color:
-          i % 2 === 0
-            ? 'rgba(182, 232, 255, 0.9)'
-            : 'rgba(255, 255, 255, 0.85)',
+        vy: Math.sin(a) * spd - 95,
+        r: 1.8 + Math.random() * 2.8,
         age: 0,
-        life: 0.5 + Math.random() * 0.4,
+        life: 0.42 + Math.random() * 0.28,
       });
     }
+    this.blastRings.push({
+      x: tx,
+      y: ty,
+      r: 12,
+      maxR: 112,
+      lw: 10,
+      color: '215, 240, 255',
+      age: 0,
+      life: 0.36,
+    });
 
-    for (let i = 0; i < 24; i++) {
+    // Mix of tiny clinging beads + heavier trickling drops strictly inside Ahmet's portrait silhouette
+    for (let i = 0; i < 28; i++) {
+      const heavy = i < 12;
       this.waterDrops.push({
-        u: 0.24 + Math.random() * 0.52,
+        u: 0.30 + Math.random() * 0.40,
         v: 0.16 + Math.random() * 0.56,
-        r: 3 + Math.random() * 5.2,
-        speed: 0.05 + Math.random() * 0.11,
+        r: heavy ? 2.7 + Math.random() * 1.5 : 1.5 + Math.random() * 1.0,
+        speed: heavy ? 0.035 + Math.random() * 0.060 : 0.008 + Math.random() * 0.017,
+        wobblePhase: Math.random() * Math.PI * 2,
+        trailLen: heavy ? 12 + Math.random() * 14 : 4 + Math.random() * 5,
         age: 0,
-        life: 4.5 + Math.random() * 3.0,
+        life: heavy ? 4.4 + Math.random() * 2.6 : 5.4 + Math.random() * 2.6,
       });
+    }
+    if (this.waterDrops.length > 56) {
+      this.waterDrops.splice(0, this.waterDrops.length - 56);
     }
   }
 
@@ -2648,6 +2672,7 @@ export class AhmetGame {
     this.comboTimer = 0;
     this.tomatoMarks = [];
     this.waterDrops = [];
+    this.waterSplashes = [];
     this.wetLevel = 0;
     this.sootLevel = 0;
     this.toothBroken = false;
@@ -3042,6 +3067,96 @@ export class AhmetGame {
         pCtx.fill();
         pCtx.restore();
       }
+    }
+
+    // 6.7) Wet-skin sheen & photorealistic 3D refracting water beads clipped strictly inside silhouette!
+    if (this.wetLevel > 0.04) {
+      const wa = clamp(this.wetLevel, 0, 1);
+      pCtx.save();
+      pCtx.globalCompositeOperation = 'source-atop';
+      const wetZones = [
+        [lm.nose[0] * pw, Math.min(lm.le[1], lm.re[1]) * ph - eyeDist * 0.48, eyeDist * 0.62, eyeDist * 0.24, 0.14],
+        [lm.nose[0] * pw, (lm.le[1] + lm.nose[1]) * 0.5 * ph, eyeDist * 0.10, eyeDist * 0.34, 0.16],
+        [lm.le[0] * pw - eyeDist * 0.14, lm.nose[1] * ph + eyeDist * 0.06, eyeDist * 0.28, eyeDist * 0.18, 0.11],
+        [lm.re[0] * pw + eyeDist * 0.14, lm.nose[1] * ph + eyeDist * 0.06, eyeDist * 0.28, eyeDist * 0.18, 0.11],
+      ];
+      for (const [wx, wy, rx, ry, peak] of wetZones) {
+        pCtx.save();
+        pCtx.translate(wx, wy);
+        pCtx.scale(rx, ry);
+        const wg = pCtx.createRadialGradient(0, 0, 0.05, 0, 0, 1);
+        wg.addColorStop(0, `rgba(232, 248, 255, ${(peak * wa).toFixed(3)})`);
+        wg.addColorStop(1, 'rgba(232, 248, 255, 0)');
+        pCtx.fillStyle = wg;
+        pCtx.beginPath();
+        pCtx.arc(0, 0, 1, 0, Math.PI * 2);
+        pCtx.fill();
+        pCtx.restore();
+      }
+      pCtx.restore();
+    }
+
+    if (this.waterDrops.length > 0) {
+      pCtx.save();
+      pCtx.globalCompositeOperation = 'source-atop';
+      for (const wd of this.waterDrops) {
+        const lifeT = clamp(wd.age / wd.life, 0, 1);
+        const fade = lifeT > 0.72 ? clamp((1 - lifeT) / 0.28, 0, 1) : Math.min(1, wd.age / 0.08);
+        if (fade <= 0.02) continue;
+        const wob = Math.sin(this.time * 3.8 + wd.wobblePhase) * 0.6;
+        const dx = wd.u * pw + wob;
+        const dy = wd.v * ph;
+        const r = wd.r * (pw / 390); // match crisp natural screen scale
+
+        pCtx.save();
+        pCtx.globalAlpha = fade;
+
+        // Faint damp trickle trail behind moving drop
+        if (wd.speed > 0.02 && wd.age > 0.12) {
+          const tl = Math.min(wd.trailLen * (pw / 390), wd.speed * wd.age * ph);
+          const tg = pCtx.createLinearGradient(dx, dy - tl, dx, dy);
+          tg.addColorStop(0, 'rgba(225, 245, 255, 0)');
+          tg.addColorStop(1, 'rgba(225, 245, 255, 0.14)');
+          pCtx.strokeStyle = tg;
+          pCtx.lineWidth = Math.max(0.8, r * 0.78);
+          pCtx.lineCap = 'round';
+          pCtx.beginPath();
+          pCtx.moveTo(dx, dy - tl);
+          pCtx.lineTo(dx, dy - r * 0.4);
+          pCtx.stroke();
+        }
+
+        // Soft contact shadow directly underneath bead
+        pCtx.fillStyle = 'rgba(18, 10, 14, 0.28)';
+        pCtx.beginPath();
+        pCtx.ellipse(dx, dy + r * 0.48 + 1.1, r * 0.88, r * 0.44, 0, 0, Math.PI * 2);
+        pCtx.fill();
+
+        // Teardrop refractive silhouette (clear center -> luminous caustic crescent bottom)
+        const dg = pCtx.createLinearGradient(dx, dy - r * 1.25, dx, dy + r * 0.95);
+        dg.addColorStop(0, 'rgba(190, 224, 245, 0.14)');
+        dg.addColorStop(0.62, 'rgba(210, 238, 255, 0.24)');
+        dg.addColorStop(1, 'rgba(242, 252, 255, 0.56)');
+        pCtx.fillStyle = dg;
+        pCtx.strokeStyle = 'rgba(225, 245, 255, 0.38)';
+        pCtx.lineWidth = 0.65;
+        pCtx.beginPath();
+        pCtx.moveTo(dx, dy - r * 1.28);
+        pCtx.bezierCurveTo(dx + r * 0.96, dy - r * 0.25, dx + r * 0.94, dy + r * 0.96, dx, dy + r * 0.98);
+        pCtx.bezierCurveTo(dx - r * 0.94, dy + r * 0.96, dx - r * 0.96, dy - r * 0.25, dx, dy - r * 1.28);
+        pCtx.closePath();
+        pCtx.fill();
+        pCtx.stroke();
+
+        // Crisp pinpoint specular highlight top-left
+        pCtx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+        pCtx.beginPath();
+        pCtx.arc(dx - r * 0.30, dy - r * 0.22, Math.max(0.65, r * 0.26), 0, Math.PI * 2);
+        pCtx.fill();
+
+        pCtx.restore();
+      }
+      pCtx.restore();
     }
 
     // Clean silhouette clip to active frame alpha
@@ -3515,25 +3630,45 @@ export class AhmetGame {
       }
     }
 
-    // Trickling glossy water droplets
+    // Update trickling water droplet physics (rendered clipped inside _composePortrait!)
     for (let i = this.waterDrops.length - 1; i >= 0; i--) {
       const wd = this.waterDrops[i];
       wd.age += dt;
       wd.v += wd.speed * dt;
-      if (wd.age >= wd.life || wd.v > 1.05) {
+      if (wd.age >= wd.life || wd.v > 0.96) {
         this.waterDrops.splice(i, 1);
+      }
+    }
+
+    // Velocity-aligned liquid splash streaks
+    for (let i = this.waterSplashes.length - 1; i >= 0; i--) {
+      const sp = this.waterSplashes[i];
+      sp.age += dt;
+      if (sp.age >= sp.life) {
+        this.waterSplashes.splice(i, 1);
         continue;
       }
-      const pt = this._uvToScreen(wd.u, wd.v);
+      sp.vy += 520 * dt;
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      const spd = Math.hypot(sp.vx, sp.vy);
+      const len = clamp(spd * 0.036, sp.r * 2.0, 22);
+      const ang = Math.atan2(sp.vy, sp.vx);
+      const alpha = (1 - sp.age / sp.life) * 0.86;
       ctx.save();
-      ctx.globalAlpha = Math.min(0.88, (1 - wd.age / wd.life) * 1.4);
-      ctx.fillStyle = 'rgba(184, 232, 255, 0.72)';
+      ctx.translate(sp.x, sp.y);
+      ctx.rotate(ang);
+      ctx.globalAlpha = alpha;
+      const lg = ctx.createLinearGradient(-len, 0, sp.r, 0);
+      lg.addColorStop(0, 'rgba(195, 234, 255, 0)');
+      lg.addColorStop(0.55, 'rgba(210, 240, 255, 0.52)');
+      lg.addColorStop(1, 'rgba(255, 255, 255, 0.92)');
+      ctx.fillStyle = lg;
       ctx.beginPath();
-      ctx.ellipse(pt.x, pt.y, wd.r * 0.72, wd.r * 1.15, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-      ctx.beginPath();
-      ctx.arc(pt.x - wd.r * 0.2, pt.y - wd.r * 0.35, wd.r * 0.25, 0, Math.PI * 2);
+      ctx.moveTo(-len, 0);
+      ctx.quadraticCurveTo(-len * 0.25, -sp.r, sp.r, 0);
+      ctx.quadraticCurveTo(-len * 0.25, sp.r, -len, 0);
+      ctx.closePath();
       ctx.fill();
       ctx.restore();
     }
@@ -3598,7 +3733,7 @@ export class AhmetGame {
       ctx.restore();
     }
 
-    // Water stream flight
+    // Fluid tapered glassy water ribbon along parabolic arc
     for (let i = this.waterStreams.length - 1; i >= 0; i--) {
       const ws = this.waterStreams[i];
       ws.t += dt / ws.dur;
@@ -3607,17 +3742,59 @@ export class AhmetGame {
         this.waterStreams.splice(i, 1);
         continue;
       }
-      for (let k = 0; k < 4; k++) {
-        const tt = Math.max(0, ws.t - k * 0.04);
-        const px = lerp(ws.sx, ws.tx, tt);
-        const py = lerp(ws.sy, ws.ty, tt) - Math.sin(tt * Math.PI) * 140;
-        ctx.save();
-        ctx.fillStyle = `rgba(176, 232, 255, ${0.9 - k * 0.18})`;
-        ctx.beginPath();
-        ctx.arc(px, py, 14 - k * 2.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+      const arcPt = (tt) => ({
+        x: lerp(ws.sx, ws.tx, tt),
+        y: lerp(ws.sy, ws.ty, tt) - Math.sin(tt * Math.PI) * 145,
+      });
+      const segs = 14;
+      const tailLen = 0.26;
+      const head = arcPt(ws.t);
+      // Spawn 2 delicate trailing mist droplets along the flying jet
+      if (Math.random() > 0.25) {
+        const mp = arcPt(Math.max(0, ws.t - 0.04));
+        this.waterSplashes.push({
+          x: mp.x + (Math.random() - 0.5) * 6,
+          y: mp.y + (Math.random() - 0.5) * 6,
+          vx: (ws.tx - ws.sx) * 0.45 + (Math.random() - 0.5) * 65,
+          vy: -40 + (Math.random() - 0.5) * 60,
+          r: 1.4 + Math.random() * 1.4,
+          age: 0,
+          life: 0.28 + Math.random() * 0.16,
+        });
       }
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (let k = 0; k < segs; k++) {
+        const t0 = Math.max(0, ws.t - tailLen * (1 - k / segs));
+        const t1 = Math.max(0, ws.t - tailLen * (1 - (k + 1) / segs));
+        if (t1 <= t0) continue;
+        const p0 = arcPt(t0);
+        const p1 = arcPt(t1);
+        const frac = (k + 1) / segs;
+        ctx.strokeStyle = `rgba(190, 234, 255, ${(0.18 + frac * 0.52).toFixed(3)})`;
+        ctx.lineWidth = 2.5 + frac * 11.5;
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(255, 255, 255, ${(0.22 + frac * 0.58).toFixed(3)})`;
+        ctx.lineWidth = 0.8 + frac * 3.8;
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y - 1.2);
+        ctx.lineTo(p1.x, p1.y - 1.2);
+        ctx.stroke();
+      }
+      // Glossy bright leading water bulb
+      const bg = ctx.createRadialGradient(head.x - 2, head.y - 2, 1, head.x, head.y, 10);
+      bg.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
+      bg.addColorStop(0.55, 'rgba(204, 238, 255, 0.72)');
+      bg.addColorStop(1, 'rgba(180, 226, 255, 0)');
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.arc(head.x, head.y, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
     // Smoke puffs (missile trail, blast mushroom cloud, steam & head wisps)
@@ -3705,10 +3882,18 @@ export class AhmetGame {
       ctx.save();
       ctx.translate(pr.x, pr.y);
       ctx.rotate(pr.rot);
-      ctx.font = `${pr.size}px sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(pr.emoji, 0, 0);
+      if (pr.type === 'pillow' && this.fxPillow) {
+        const sz = pr.size * 1.18;
+        ctx.shadowColor = 'rgba(18, 6, 12, 0.34)';
+        ctx.shadowBlur = 10;
+        ctx.shadowOffsetY = 5;
+        ctx.drawImage(this.fxPillow, -sz * 0.5, -sz * 0.5, sz, sz);
+      } else {
+        ctx.font = `${pr.size}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(pr.emoji, 0, 0);
+      }
       ctx.restore();
     }
 
