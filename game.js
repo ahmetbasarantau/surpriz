@@ -453,6 +453,15 @@ export class AhmetGame {
     this.lastSnapUrl = null;
     this.noiseBuf = null;
 
+    // Saç Baş Yolma (hair-pulling) state + optional Colab L4 AI asset hooks
+    this.hairGrab = null;
+    this.messyHairLevel = 0;
+    this.flyingHair = [];
+    this.hairFrames = {};
+    this.hairMessy1 = null;
+    this.hairMessy2 = null;
+    this.fxHairTufts = [];
+
     // Offscreen compositors for temporal cross-fade & per-zone photographic AI layer masking
     this.portraitCanvas = document.createElement('canvas');
     this.portraitCanvas.width = 512;
@@ -903,6 +912,22 @@ export class AhmetGame {
         ...ALL_FRAMES.filter((n) => n !== 'idle').map((n) =>
           this._loadImg(`./assets/ahmet/soot/${n}.webp?v=18`, this.soot, n)
         ),
+        // Optional Colab L4 hair-pull pack (loads silently once ahmet_hair_v1.zip is added)
+        ...['hair-up', 'hair-left', 'hair-right', 'hair-yank'].map((n) =>
+          this._loadImg(`./assets/ahmet/${n}.webp?v=37`, this.hairFrames, n)
+        ),
+        this._loadImg('./assets/ahmet/hair-messy-1.webp?v=37', null, '').then((im) => {
+          if (im) this.hairMessy1 = im;
+        }),
+        this._loadImg('./assets/ahmet/hair-messy-2.webp?v=37', null, '').then((im) => {
+          if (im) this.hairMessy2 = im;
+        }),
+        this._loadImg('./assets/ahmet/fx-hair-tuft-1.webp?v=37', null, '').then((im) => {
+          if (im) this.fxHairTufts.push(im);
+        }),
+        this._loadImg('./assets/ahmet/fx-hair-tuft-2.webp?v=37', null, '').then((im) => {
+          if (im) this.fxHairTufts.push(im);
+        }),
       ]).catch(() => {});
     })();
 
@@ -990,6 +1015,81 @@ export class AhmetGame {
 
   _isChestUV(uv) {
     return uv.v >= 0.70 && uv.v <= 1.02 && uv.u >= 0.14 && uv.u <= 0.86;
+  }
+
+  _isHairUV(uv) {
+    return uv.v >= 0.04 && uv.v <= 0.36 && uv.u >= 0.22 && uv.u <= 0.78;
+  }
+
+  _pickHairFrame(dirKey) {
+    const aiName = `hair-${dirKey}`;
+    if (this.hairFrames[aiName]) {
+      this.sprites[aiName] = this.hairFrames[aiName];
+      return aiName;
+    }
+    if (dirKey === 'left') return 'slap-left-2';
+    if (dirKey === 'right') return 'slap-right-2';
+    if (dirKey === 'yank') return 'hurt-2';
+    return 'hurt-1';
+  }
+
+  _spawnHairRip(sx, sy, dx, dy) {
+    this.messyHairLevel = clamp(this.messyHairLevel + 0.34, 0, 1);
+    this.shakeMag = Math.max(this.shakeMag, 8.5);
+    this.stats.slaps += 1;
+    this._playFoley('hairRip');
+
+    const pullLen = Math.max(1, Math.hypot(dx, dy));
+    const ux = dx / pullLen;
+    const uy = dy / pullLen;
+
+    // Photorealistic tuft if L4 pack is loaded
+    if (this.fxHairTufts.length > 0) {
+      const tuft = pickRandom(this.fxHairTufts);
+      this.flyingHair.push({
+        type: 'tuft',
+        img: tuft,
+        x: sx,
+        y: sy,
+        vx: ux * (75 + Math.random() * 55) + (Math.random() - 0.5) * 40,
+        vy: uy * 45 - (65 + Math.random() * 45),
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 4.5,
+        size: 36 + Math.random() * 14,
+        age: 0,
+        life: 2.3 + Math.random() * 0.7,
+      });
+    }
+
+    // Crisp dark-brown individual hair strands fluttering downward
+    const strandCount = 7 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < strandCount; i++) {
+      this.flyingHair.push({
+        type: 'strand',
+        x: sx + (Math.random() - 0.5) * 28,
+        y: sy + (Math.random() - 0.5) * 16,
+        vx: ux * (40 + Math.random() * 65) + (Math.random() - 0.5) * 85,
+        vy: uy * 30 - (45 + Math.random() * 65),
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 5.2,
+        len: 14 + Math.random() * 16,
+        curl: (Math.random() - 0.5) * 12,
+        color: i % 2 === 0 ? '#2b1e16' : '#3d2b20',
+        age: 0,
+        life: 1.9 + Math.random() * 0.9,
+      });
+    }
+
+    this.comicPops.push({
+      x: clamp(sx, 68, this.width - 68),
+      y: clamp(sy - 20, 82, this.height - 100),
+      word: Math.random() > 0.45 ? 'CIIIRT! 💇‍♂️' : 'YAPMAA!',
+      rot: (Math.random() - 0.5) * 0.28,
+      age: 0,
+      life: 0.58,
+    });
+    this._sayPoolIfQuiet(QUOTES.pinchShake, 420);
+    this._applyDamage(4);
   }
 
   _getMouthScreenPos() {
@@ -1162,6 +1262,33 @@ export class AhmetGame {
         return;
       }
 
+      if (this.activeTool === 'hair' || this.activeTool === 'pinch') {
+        if (this.ko) return;
+        const uv = this._screenToUV(x, y);
+        const inside = uv.u >= -0.05 && uv.u <= 1.05 && uv.v >= -0.05 && uv.v <= 1.05;
+        if (inside && (this.activeTool === 'hair' || this._isHairUV(uv))) {
+          this.hairGrab = {
+            startX: x,
+            startY: y,
+            curX: x,
+            curY: y,
+            lastX: x,
+            lastY: y,
+            u: clamp(uv.u, 0.24, 0.76),
+            v: clamp(uv.v, 0.08, 0.34),
+            yankAccum: 0,
+            ripCooldown: 0,
+            dirFrame: 'up',
+          };
+          this.animQueue = [];
+          this.idleActionTimer = 1.6;
+          this.idleTauntTimer = 6.5 + Math.random() * 3.5;
+          this._transitionTo(this._pickHairFrame('up'), 110);
+          this._sayPoolIfQuiet(QUOTES.pinchShake, 350);
+          return;
+        }
+      }
+
       if (this.activeTool === 'pinch') {
         if (this.ko) return;
         const uv = this._screenToUV(x, y);
@@ -1228,6 +1355,47 @@ export class AhmetGame {
         const mPt = this._getMouthScreenPos();
         if (ft.dragMoved && Math.hypot(ft.x - mPt.x, ft.y - mPt.y) < 54) {
           this._reattachTooth(ft);
+        }
+        return;
+      }
+
+      if (this.hairGrab) {
+        const hg = this.hairGrab;
+        const stepDist = Math.hypot(e.clientX - hg.lastX, e.clientY - hg.lastY);
+        hg.yankAccum += stepDist;
+        hg.lastX = e.clientX;
+        hg.lastY = e.clientY;
+        hg.curX = e.clientX;
+        hg.curY = e.clientY;
+        this.idleActionTimer = Math.max(this.idleActionTimer, 1.5);
+        this.idleTauntTimer = Math.max(this.idleTauntTimer, 4.5);
+
+        const dx = hg.curX - hg.startX;
+        const dy = hg.curY - hg.startY;
+        const pullDist = Math.hypot(dx, dy);
+
+        // Dynamically switch grimace expression with pull direction
+        const nextDir =
+          pullDist > 95
+            ? 'yank'
+            : dx < -26
+            ? 'left'
+            : dx > 26
+            ? 'right'
+            : 'up';
+        if (nextDir !== hg.dirFrame && !this.ko) {
+          hg.dirFrame = nextDir;
+          this._transitionTo(this._pickHairFrame(nextDir), 95);
+        }
+
+        const now = performance.now();
+        if (
+          (pullDist > 92 || hg.yankAccum > 185) &&
+          now >= hg.ripCooldown
+        ) {
+          hg.yankAccum = 0;
+          hg.ripCooldown = now + 550;
+          this._spawnHairRip(hg.curX, hg.curY, dx, dy);
         }
         return;
       }
@@ -1378,6 +1546,29 @@ export class AhmetGame {
             this._transitionTo('idle', 180);
           }
         }
+        return;
+      }
+
+      if (this.hairGrab) {
+        const hg = this.hairGrab;
+        const pullDx = clamp((hg.curX - hg.startX) / this.drawW, -0.42, 0.42);
+        const pullDy = clamp((hg.curY - hg.startY) / this.drawH, -0.42, 0.34);
+        for (const vt of this.verts) {
+          if (vt.v < 0.44) {
+            const d = Math.hypot(vt.u - hg.u, vt.v - hg.v);
+            if (d < 0.44) {
+              const w = Math.pow(1 - d / 0.44, 1.15);
+              vt.vx -= pullDx * w * 34;
+              vt.vy -= pullDy * w * 34;
+            }
+          }
+        }
+        this.recoilVx -= pullDx * 620;
+        this.recoilVy -= pullDy * 340;
+        this.recoilVrot -= pullDx * 4.5;
+        this.hairGrab = null;
+        this.animQueue = [];
+        if (!this.ko) this._transitionTo('idle', 240);
         return;
       }
 
@@ -1944,6 +2135,7 @@ export class AhmetGame {
     }
     this.sootLevel = 0;
     this.wetLevel = 1.0;
+    this.messyHairLevel = 0;
     this.tomatoMarks = [];
     for (const k of Object.keys(this.injury)) {
       this.injury[k] *= 0.85;
@@ -2249,6 +2441,7 @@ export class AhmetGame {
     this.waterDrops = [];
     this.wetLevel = 0;
     this.sootLevel = 0;
+    this.messyHairLevel = 0;
     this.toothBroken = false;
     this.teethLost = 0;
     this.mouthHits = 0;
@@ -2530,6 +2723,23 @@ export class AhmetGame {
         pCtx.drawImage(this.layerCanvas, 0, 0);
         pCtx.restore();
       }
+    }
+
+    // 4.5) Progressive pulled/messy hair layers from Colab L4 (when present)
+    if (this.messyHairLevel > 0.05 && (this.hairMessy1 || this.hairMessy2)) {
+      pCtx.save();
+      pCtx.beginPath();
+      pCtx.rect(0, 0, pw, ph * 0.39);
+      pCtx.clip();
+      if (this.hairMessy1) {
+        pCtx.globalAlpha = clamp(this.messyHairLevel * 1.4, 0, 1);
+        pCtx.drawImage(this.hairMessy1, 0, 0, pw, ph);
+      }
+      if (this.hairMessy2 && this.messyHairLevel > 0.45) {
+        pCtx.globalAlpha = clamp((this.messyHairLevel - 0.45) / 0.55, 0, 1);
+        pCtx.drawImage(this.hairMessy2, 0, 0, pw, ph);
+      }
+      pCtx.restore();
     }
 
     // 5) Real photorealistic crushed tomato splats (warping 1:1 with the 2.5D soft-mesh!)
@@ -2864,7 +3074,7 @@ export class AhmetGame {
     this.camZoom = lerp(this.camZoom, 1, 1 - Math.exp(-10 * dt));
     this.shakeMag *= Math.pow(0.02, dt);
 
-    // Soft-mesh vertex springs + elastic rubber-skin cheek-pinch pull
+    // Soft-mesh vertex springs + elastic rubber-skin cheek-pinch & hair-stretch pull
     const pPull = this.pinch
       ? {
           dx: clamp((this.pinch.curX - this.pinch.startX) / this.drawW, -0.26, 0.26),
@@ -2872,8 +3082,19 @@ export class AhmetGame {
         }
       : null;
 
+    const hPull = this.hairGrab
+      ? {
+          dx: clamp((this.hairGrab.curX - this.hairGrab.startX) / this.drawW, -0.42, 0.42),
+          dy: clamp((this.hairGrab.curY - this.hairGrab.startY) / this.drawH, -0.42, 0.34),
+        }
+      : null;
+
     if (pPull) {
       this.recoilRot = lerp(this.recoilRot, pPull.dx * 0.42, 1 - Math.exp(-10 * dt));
+    } else if (hPull) {
+      this.recoilRot = lerp(this.recoilRot, hPull.dx * 0.62, 1 - Math.exp(-11 * dt));
+      this.recoilX = lerp(this.recoilX, hPull.dx * this.drawW * 0.22, 1 - Math.exp(-10 * dt));
+      this.recoilY = lerp(this.recoilY, hPull.dy * this.drawH * 0.14, 1 - Math.exp(-10 * dt));
     }
 
     for (const vt of this.verts) {
@@ -2885,6 +3106,13 @@ export class AhmetGame {
           const w = Math.pow(1 - d / 0.36, 1.35);
           tx = pPull.dx * w;
           ty = pPull.dy * w;
+        }
+      } else if (this.hairGrab && hPull && vt.v < 0.44) {
+        const d = Math.hypot(vt.u - this.hairGrab.u, vt.v - this.hairGrab.v);
+        if (d < 0.44) {
+          const w = Math.pow(1 - d / 0.44, 1.15);
+          tx = hPull.dx * w;
+          ty = hPull.dy * w;
         }
       }
       vt.vx += (-122 * (vt.dx - tx) - 11.5 * vt.vx) * dt;
@@ -2913,6 +3141,10 @@ export class AhmetGame {
     if (this.spritesReady) {
       this._composePortrait();
       this._drawMeshSprite(ctx, this.portraitCanvas);
+      // Subtle stray tousled hair wisps when L4 messy-hair sprites aren't loaded yet
+      if (this.messyHairLevel > 0.1 && !this.hairMessy1) {
+        this._drawMessyHairWisps(ctx);
+      }
       this._drawAccessories(ctx);
       if (this.dizzyEffectTimer > 0) {
         this.dizzyEffectTimer = Math.max(0, this.dizzyEffectTimer - dt);
@@ -2920,6 +3152,7 @@ export class AhmetGame {
       }
     }
     this._updateFlyingAccessories(ctx, dt);
+    this._updateFlyingHair(ctx, dt);
 
     // Pulsing red target reticle when a missile is inbound!
     const inboundMissile = this.projectiles.find((p) => p.type === 'missile' && p.phase === 'fly');
@@ -3804,6 +4037,78 @@ export class AhmetGame {
     }
   }
 
+  _drawMessyHairWisps(ctx) {
+    const hf = this._getHeadFrame();
+    const n = Math.min(8, Math.round(this.messyHairLevel * 8));
+    ctx.save();
+    ctx.strokeStyle = '#291c15';
+    ctx.lineCap = 'round';
+    const specs = [
+      [-0.55, -1.25, -0.42, -0.22],
+      [-0.25, -1.34, -0.18, -0.28],
+      [0.08, -1.38, 0.14, -0.32],
+      [0.42, -1.28, 0.45, -0.26],
+      [-0.72, -1.04, -0.58, -0.14],
+      [0.68, -1.06, 0.58, -0.16],
+      [-0.12, -1.32, -0.34, -0.24],
+      [0.26, -1.33, 0.36, -0.25],
+    ];
+    for (let i = 0; i < n; i++) {
+      const [lx, ly, tilt, up] = specs[i];
+      const bx = hf.midX + (lx * hf.cos - ly * hf.sin) * hf.eyeDist;
+      const by = hf.midY + (lx * hf.sin + ly * hf.cos) * hf.eyeDist;
+      const len = hf.eyeDist * (0.28 + (i % 3) * 0.08);
+      ctx.lineWidth = Math.max(1.8, hf.eyeDist * 0.032);
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.quadraticCurveTo(
+        bx + tilt * len * 0.9,
+        by + up * len * 1.4,
+        bx + tilt * len * 1.45,
+        by + up * len * 1.05
+      );
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _updateFlyingHair(ctx, dt) {
+    for (let i = this.flyingHair.length - 1; i >= 0; i--) {
+      const h = this.flyingHair[i];
+      h.age += dt;
+      if (h.age >= h.life || h.y > this.height + 80) {
+        this.flyingHair.splice(i, 1);
+        continue;
+      }
+      // Air drag makes hair strands flutter downward organically
+      h.vy += (h.type === 'tuft' ? 210 : 95) * dt;
+      h.vx *= Math.pow(0.32, dt);
+      h.x += (h.vx + Math.sin(this.time * 4.5 + h.rot) * (h.type === 'tuft' ? 22 : 34)) * dt;
+      h.y += h.vy * dt;
+      h.rot += h.vrot * dt;
+
+      const fade = h.age > h.life - 0.5 ? clamp((h.life - h.age) / 0.5, 0, 1) : 1;
+      ctx.save();
+      ctx.globalAlpha = fade;
+      ctx.translate(h.x, h.y);
+      ctx.rotate(h.rot);
+      if (h.type === 'tuft' && h.img) {
+        const aspect = h.img.naturalWidth > 0 ? h.img.naturalHeight / h.img.naturalWidth : 0.9;
+        const w = h.size;
+        ctx.drawImage(h.img, -w * 0.5, -w * aspect * 0.5, w, w * aspect);
+      } else {
+        ctx.strokeStyle = h.color;
+        ctx.lineWidth = 1.9;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-h.len * 0.5, 0);
+        ctx.quadraticCurveTo(0, h.curl, h.len * 0.5, h.curl * 0.25);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
   // ================================================================
   // Paket 4 (Deneysel): Hafif Web Audio Foley Efektleri
   // Kaldırmak için en üstteki ENABLE_FOLEY_SFX = false yapılır.
@@ -3888,6 +4193,9 @@ export class AhmetGame {
         makeTone('sine', 680, 390, 0.14, 0.022, 0.12);
       } else if (kind === 'dress') {
         makeTone('sine', 660, 990, 0.09, 0.024);
+      } else if (kind === 'hairRip') {
+        makeNoise(0.09, 'bandpass', 1850, 1.6, 0.05);
+        makeTone('sine', 440, 260, 0.075, 0.022);
       } else if (kind === 'achieve') {
         makeTone('sine', 587.33, 587.33, 0.16, 0.026, 0);
         makeTone('sine', 739.99, 739.99, 0.16, 0.026, 0.07);
