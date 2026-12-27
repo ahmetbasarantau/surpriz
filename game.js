@@ -864,7 +864,7 @@ export class AhmetGame {
       const phase1DmgKeys = ['idle', 'slap-left-2', 'slap-right-2', 'ko-1', 'ko-2'];
       const phase1DmgSet = new Set(phase1DmgKeys);
 
-      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=18')
+      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=38')
         .then((r) => (r.ok ? r.json() : {}))
         .then((d) => {
           this.landmarks = d;
@@ -912,20 +912,22 @@ export class AhmetGame {
         ...ALL_FRAMES.filter((n) => n !== 'idle').map((n) =>
           this._loadImg(`./assets/ahmet/soot/${n}.webp?v=18`, this.soot, n)
         ),
-        // Optional Colab L4 hair-pull pack (loads silently once ahmet_hair_v1.zip is added)
-        ...['hair-up', 'hair-left', 'hair-right', 'hair-yank'].map((n) =>
-          this._loadImg(`./assets/ahmet/${n}.webp?v=37`, this.hairFrames, n)
+        // Colab L4 15-pose neck-pivoted head-pull grid + messy hair + realistic hair tuft
+        ...[
+          'hair-left-3', 'hair-left-2', 'hair-left-1', 'hair-center',
+          'hair-right-1', 'hair-right-2', 'hair-right-3',
+          'hair-up-1', 'hair-up-2', 'hair-up-left', 'hair-up-right',
+          'hair-down-1', 'hair-down-left', 'hair-down-right', 'hair-yank',
+        ].map((n) =>
+          this._loadImg(`./assets/ahmet/${n}.webp?v=38`, this.sprites, n)
         ),
-        this._loadImg('./assets/ahmet/hair-messy-1.webp?v=37', null, '').then((im) => {
+        this._loadImg('./assets/ahmet/hair-messy-1.webp?v=38', null, '').then((im) => {
           if (im) this.hairMessy1 = im;
         }),
-        this._loadImg('./assets/ahmet/hair-messy-2.webp?v=37', null, '').then((im) => {
+        this._loadImg('./assets/ahmet/hair-messy-2.webp?v=38', null, '').then((im) => {
           if (im) this.hairMessy2 = im;
         }),
-        this._loadImg('./assets/ahmet/fx-hair-tuft-1.webp?v=37', null, '').then((im) => {
-          if (im) this.fxHairTufts.push(im);
-        }),
-        this._loadImg('./assets/ahmet/fx-hair-tuft-2.webp?v=37', null, '').then((im) => {
+        this._loadImg('./assets/ahmet/fx-hair-tuft-1.webp?v=38', null, '').then((im) => {
           if (im) this.fxHairTufts.push(im);
         }),
       ]).catch(() => {});
@@ -1021,16 +1023,35 @@ export class AhmetGame {
     return uv.v >= 0.04 && uv.v <= 0.36 && uv.u >= 0.22 && uv.u <= 0.78;
   }
 
-  _pickHairFrame(dirKey) {
-    const aiName = `hair-${dirKey}`;
-    if (this.hairFrames[aiName]) {
-      this.sprites[aiName] = this.hairFrames[aiName];
-      return aiName;
+  _pickHairPose(dx, dy) {
+    // LivePortrait yaw/roll sign is subject-perspective:
+    //   hair-right-* tilts LEFT on screen (viewer-left)
+    //   hair-left-*  tilts RIGHT on screen (viewer-right)
+    const nx = dx / Math.max(90, this.drawW * 0.28);
+    const ny = dy / Math.max(90, this.drawH * 0.24);
+    const dist = Math.hypot(nx, ny);
+
+    let key = 'hair-center';
+    if (dist < 0.16) {
+      key = 'hair-center';
+    } else if (ny < -0.52 && Math.abs(nx) < 0.34) {
+      key = ny < -1.08 ? 'hair-yank' : ny < -0.78 ? 'hair-up-2' : 'hair-up-1';
+    } else if (ny < -0.34 && nx <= -0.34) {
+      key = 'hair-up-right';
+    } else if (ny < -0.34 && nx >= 0.34) {
+      key = 'hair-up-left';
+    } else if (ny > 0.36 && nx <= -0.34) {
+      key = 'hair-down-right';
+    } else if (ny > 0.36 && nx >= 0.34) {
+      key = 'hair-down-left';
+    } else if (ny > 0.42 && Math.abs(nx) < 0.34) {
+      key = 'hair-down-1';
+    } else if (nx < 0) {
+      key = nx < -0.88 ? 'hair-right-3' : nx < -0.48 ? 'hair-right-2' : 'hair-right-1';
+    } else {
+      key = nx > 0.88 ? 'hair-left-3' : nx > 0.48 ? 'hair-left-2' : 'hair-left-1';
     }
-    if (dirKey === 'left') return 'slap-left-2';
-    if (dirKey === 'right') return 'slap-right-2';
-    if (dirKey === 'yank') return 'hurt-2';
-    return 'hurt-1';
+    return this.sprites[key] ? key : 'hurt-1';
   }
 
   _spawnHairRip(sx, sy, dx, dy) {
@@ -1283,7 +1304,7 @@ export class AhmetGame {
           this.animQueue = [];
           this.idleActionTimer = 1.6;
           this.idleTauntTimer = 6.5 + Math.random() * 3.5;
-          this._transitionTo(this._pickHairFrame('up'), 110);
+          this._transitionTo(this._pickHairPose(0, 0), 95);
           this._sayPoolIfQuiet(QUOTES.pinchShake, 350);
           return;
         }
@@ -1374,27 +1395,20 @@ export class AhmetGame {
         const dy = hg.curY - hg.startY;
         const pullDist = Math.hypot(dx, dy);
 
-        // Dynamically switch grimace expression with pull direction
-        const nextDir =
-          pullDist > 95
-            ? 'yank'
-            : dx < -26
-            ? 'left'
-            : dx > 26
-            ? 'right'
-            : 'up';
-        if (nextDir !== hg.dirFrame && !this.ko) {
-          hg.dirFrame = nextDir;
-          this._transitionTo(this._pickHairFrame(nextDir), 95);
+        // Smoothly pivot Ahmet's REAL AI head/neck to follow the finger (ZERO face stretching!)
+        const poseKey = this._pickHairPose(dx, dy);
+        if (poseKey !== hg.dirFrame && !this.ko) {
+          hg.dirFrame = poseKey;
+          this._transitionTo(poseKey, 68);
         }
 
         const now = performance.now();
         if (
-          (pullDist > 92 || hg.yankAccum > 185) &&
+          (pullDist > 105 || hg.yankAccum > 205) &&
           now >= hg.ripCooldown
         ) {
           hg.yankAccum = 0;
-          hg.ripCooldown = now + 550;
+          hg.ripCooldown = now + 620;
           this._spawnHairRip(hg.curX, hg.curY, dx, dy);
         }
         return;
@@ -1550,25 +1564,9 @@ export class AhmetGame {
       }
 
       if (this.hairGrab) {
-        const hg = this.hairGrab;
-        const pullDx = clamp((hg.curX - hg.startX) / this.drawW, -0.42, 0.42);
-        const pullDy = clamp((hg.curY - hg.startY) / this.drawH, -0.42, 0.34);
-        for (const vt of this.verts) {
-          if (vt.v < 0.44) {
-            const d = Math.hypot(vt.u - hg.u, vt.v - hg.v);
-            if (d < 0.44) {
-              const w = Math.pow(1 - d / 0.44, 1.15);
-              vt.vx -= pullDx * w * 34;
-              vt.vy -= pullDy * w * 34;
-            }
-          }
-        }
-        this.recoilVx -= pullDx * 620;
-        this.recoilVy -= pullDy * 340;
-        this.recoilVrot -= pullDx * 4.5;
         this.hairGrab = null;
         this.animQueue = [];
-        if (!this.ko) this._transitionTo('idle', 240);
+        if (!this.ko) this._transitionTo('idle', 210);
         return;
       }
 
@@ -2725,11 +2723,14 @@ export class AhmetGame {
       }
     }
 
-    // 4.5) Progressive pulled/messy hair layers from Colab L4 (when present)
-    if (this.messyHairLevel > 0.05 && (this.hairMessy1 || this.hairMessy2)) {
+    // 4.5) Progressive pulled/messy hair overlay (masked smoothly to hair crown above brows)
+    // Only overlay when facing close to center so messy hair aligns cleanly with the head pose
+    const isHairTurned =
+      this.currFrame.startsWith('hair-') && this.currFrame !== 'hair-center';
+    if (!isHairTurned && this.messyHairLevel > 0.05 && (this.hairMessy1 || this.hairMessy2)) {
       pCtx.save();
       pCtx.beginPath();
-      pCtx.rect(0, 0, pw, ph * 0.39);
+      pCtx.rect(0, 0, pw, ph * 0.36);
       pCtx.clip();
       if (this.hairMessy1) {
         pCtx.globalAlpha = clamp(this.messyHairLevel * 1.4, 0, 1);
@@ -3074,7 +3075,8 @@ export class AhmetGame {
     this.camZoom = lerp(this.camZoom, 1, 1 - Math.exp(-10 * dt));
     this.shakeMag *= Math.pow(0.02, dt);
 
-    // Soft-mesh vertex springs + elastic rubber-skin cheek-pinch & hair-stretch pull
+    // Soft-mesh vertex springs + elastic rubber-skin cheek-pinch pull
+    // (Hair-pull uses REAL LivePortrait 15-pose neck-pivoted sprites — ZERO face stretching!)
     const pPull = this.pinch
       ? {
           dx: clamp((this.pinch.curX - this.pinch.startX) / this.drawW, -0.26, 0.26),
@@ -3082,19 +3084,8 @@ export class AhmetGame {
         }
       : null;
 
-    const hPull = this.hairGrab
-      ? {
-          dx: clamp((this.hairGrab.curX - this.hairGrab.startX) / this.drawW, -0.42, 0.42),
-          dy: clamp((this.hairGrab.curY - this.hairGrab.startY) / this.drawH, -0.42, 0.34),
-        }
-      : null;
-
     if (pPull) {
       this.recoilRot = lerp(this.recoilRot, pPull.dx * 0.42, 1 - Math.exp(-10 * dt));
-    } else if (hPull) {
-      this.recoilRot = lerp(this.recoilRot, hPull.dx * 0.62, 1 - Math.exp(-11 * dt));
-      this.recoilX = lerp(this.recoilX, hPull.dx * this.drawW * 0.22, 1 - Math.exp(-10 * dt));
-      this.recoilY = lerp(this.recoilY, hPull.dy * this.drawH * 0.14, 1 - Math.exp(-10 * dt));
     }
 
     for (const vt of this.verts) {
@@ -3106,13 +3097,6 @@ export class AhmetGame {
           const w = Math.pow(1 - d / 0.36, 1.35);
           tx = pPull.dx * w;
           ty = pPull.dy * w;
-        }
-      } else if (this.hairGrab && hPull && vt.v < 0.44) {
-        const d = Math.hypot(vt.u - this.hairGrab.u, vt.v - this.hairGrab.v);
-        if (d < 0.44) {
-          const w = Math.pow(1 - d / 0.44, 1.15);
-          tx = hPull.dx * w;
-          ty = hPull.dy * w;
         }
       }
       vt.vx += (-122 * (vt.dx - tx) - 11.5 * vt.vx) * dt;
