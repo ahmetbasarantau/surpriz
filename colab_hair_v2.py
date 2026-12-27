@@ -45,6 +45,10 @@ def ensure_deps():
         "rich": "rich",
         "imageio": "imageio",
         "yaml": "pyyaml",
+        "onnxruntime": "onnxruntime-gpu",
+        "skimage": "scikit-image",
+        "albumentations": "albumentations",
+        "lmdb": "lmdb",
     }
     missing = []
     for mod, spec in pkgs.items():
@@ -54,7 +58,11 @@ def ensure_deps():
             missing.append(spec)
     if missing:
         print("Installing:", missing)
-        subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", *missing])
+        try:
+            subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", *missing])
+        except Exception:
+            fallback = ["onnxruntime" if p == "onnxruntime-gpu" else p for p in missing]
+            subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", *fallback])
 
 
 ensure_deps()
