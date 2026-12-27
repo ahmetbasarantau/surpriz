@@ -46,7 +46,7 @@ const CORE_FRAMES = [
   'slap-left-1', 'slap-left-2', 'slap-left-3', 'slap-left-4',
   'slap-right-1', 'slap-right-2', 'slap-right-3', 'slap-right-4',
   'relief-1', 'relief-2', 'pinch-left', 'pinch-right', 'ko-1', 'ko-2',
-  'look-left', 'look-right',
+  'look-left', 'look-right', 'hurt-1',
 ];
 
 const EXTRA_FRAMES = [
@@ -55,7 +55,7 @@ const EXTRA_FRAMES = [
   'hook-right-1', 'hook-right-2', 'hook-right-3', 'hook-right-4',
   'jab-nose-1', 'jab-nose-2', 'jab-nose-3', 'jab-nose-4',
   'uppercut-1', 'uppercut-2', 'uppercut-3', 'uppercut-4',
-  'hurt-1', 'hurt-2', 'beg-1', 'beg-2', 'annoyed-1', 'annoyed-2',
+  'hurt-2', 'beg-1', 'beg-2', 'annoyed-1', 'annoyed-2',
   'surprised-1', 'surprised-2',
   'wet-1', 'wet-2', 'wet-3',
   'dizzy-1', 'dizzy-2', 'dizzy-3',
@@ -476,6 +476,9 @@ export class AhmetGame {
     this.hairPullAmt = 0;   // 0..1 smooth springy blend across 0 -> s1 -> s2 -> s3
     this.hairPullAmtV = 0;
     this.hairPullTargetAmt = 0;
+    this.hairFlinch = 0;    // 0..1 subtle facial wince/irkilme blend (hurt-1 eyes/brows/mouth)
+    this.flinchEmoteTimer = 0;
+    this.flinchEmoteSide = 1;
     this.hairPullImgs = {}; // { p0_s1..p6_s3: Image }
     this.neckX = 0;         // -1 (left) .. +1 (right) for 9x7 LivePortrait grid
     this.neckY = 0;         // -1 (up)   .. +1 (down)  for 9x7 LivePortrait grid
@@ -905,7 +908,7 @@ export class AhmetGame {
       const phase1DmgKeys = ['idle', 'slap-left-2', 'slap-right-2', 'ko-1', 'ko-2'];
       const phase1DmgSet = new Set(phase1DmgKeys);
 
-      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=46')
+      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=47')
         .then((r) => (r.ok ? r.json() : {}))
         .then((d) => {
           this.landmarks = d;
@@ -1145,6 +1148,92 @@ export class AhmetGame {
     };
   }
 
+  _compositeHairFlinch(pCtx, lm, pw, ph) {
+    const flinchImg = this.sprites['hurt-1'];
+    if (!flinchImg || !lm) return;
+    const fLm = this.landmarks['hurt-1'] || DEFAULT_LMK;
+    const eyeDist = Math.max(0.08, Math.hypot(lm.re[0] - lm.le[0], lm.re[1] - lm.le[1])) * pw;
+    const fEyeDist = Math.max(0.08, Math.hypot(fLm.re[0] - fLm.le[0], fLm.re[1] - fLm.le[1])) * pw;
+    const curEx = (lm.le[0] + lm.re[0]) * 0.5 * pw;
+    const curEy = (lm.le[1] + lm.re[1]) * 0.5 * ph;
+    const fEx = (fLm.le[0] + fLm.re[0]) * 0.5 * pw;
+    const fEy = (fLm.le[1] + fLm.re[1]) * 0.5 * ph;
+    const curAng = Math.atan2(lm.re[1] - lm.le[1], lm.re[0] - lm.le[0]);
+    const fAng = Math.atan2(fLm.re[1] - fLm.le[1], fLm.re[0] - fLm.le[0]);
+    const sc = eyeDist / fEyeDist;
+
+    const lCtx = this.lCtx;
+    lCtx.clearRect(0, 0, pw, ph);
+    lCtx.save();
+    lCtx.translate(curEx, curEy);
+    lCtx.rotate(curAng - fAng);
+    lCtx.scale(sc, sc);
+    lCtx.translate(-fEx, -fEy);
+    lCtx.drawImage(flinchImg, 0, 0, pw, ph);
+    lCtx.restore();
+
+    if (!this.maskCanvas) {
+      this.maskCanvas = document.createElement('canvas');
+      this.maskCanvas.width = pw;
+      this.maskCanvas.height = ph;
+      this.mCtx = this.maskCanvas.getContext('2d');
+    }
+    const mCtx = this.mCtx;
+    mCtx.clearRect(0, 0, pw, ph);
+    mCtx.globalCompositeOperation = 'source-over';
+    const mx = (lm.ml[0] + lm.mr[0]) * 0.5 * pw;
+    const my = (lm.ml[1] + lm.mr[1]) * 0.5 * ph;
+    // Softly blend ONLY eyes/brows + mouth wince so hair, ears, cheeks, and neck remain untouched
+    this._stampMaskEllipse(mCtx, lm.le[0] * pw, lm.le[1] * ph - eyeDist * 0.08, eyeDist * 0.44, eyeDist * 0.36, 1.0);
+    this._stampMaskEllipse(mCtx, lm.re[0] * pw, lm.re[1] * ph - eyeDist * 0.08, eyeDist * 0.44, eyeDist * 0.36, 1.0);
+    this._stampMaskEllipse(mCtx, mx, my, eyeDist * 0.46, eyeDist * 0.32, 0.92);
+
+    lCtx.globalCompositeOperation = 'destination-in';
+    lCtx.drawImage(this.maskCanvas, 0, 0);
+    lCtx.globalCompositeOperation = 'source-over';
+
+    pCtx.save();
+    pCtx.globalCompositeOperation = 'source-atop';
+    pCtx.globalAlpha = clamp(this.hairFlinch * 0.82, 0, 0.82);
+    pCtx.drawImage(this.layerCanvas, 0, 0);
+    pCtx.restore();
+  }
+
+  _drawFlinchEmote(ctx) {
+    const dur = 0.52;
+    const t = clamp(1 - this.flinchEmoteTimer / dur, 0, 1);
+    const alpha = Math.sin(t * Math.PI) * 0.92;
+    if (alpha <= 0.02) return;
+    const side = this.flinchEmoteSide < 0 ? -1 : 1;
+    const pt = this._getHeadPointScreen(side < 0 ? 0.24 : 0.76, 0.22);
+    const push = 4 + easeOutCubic(t) * 14;
+    const sparks = [
+      { ang: side < 0 ? -2.65 : -0.49, len: 13, color: '#ffe8d6' },
+      { ang: side < 0 ? -2.28 : -0.86, len: 16, color: '#ff9eb5' },
+      { ang: side < 0 ? -1.90 : -1.24, len: 12, color: '#ffe8d6' },
+    ];
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 2.1;
+    for (const sp of sparks) {
+      const ca = Math.cos(sp.ang);
+      const sa = Math.sin(sp.ang);
+      const nx = -sa * 2.2;
+      const ny = ca * 2.2;
+      const x0 = pt.x + ca * push;
+      const y0 = pt.y + sa * push;
+      const x1 = pt.x + ca * (push + sp.len * (0.7 + t * 0.35));
+      const y1 = pt.y + sa * (push + sp.len * (0.7 + t * 0.35));
+      ctx.strokeStyle = sp.color;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.quadraticCurveTo((x0 + x1) * 0.5 + nx, (y0 + y1) * 0.5 + ny, x1, y1);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   _drawSeparateHeadRig(ctx) {
     const baseLeft = this.cx + this.recoilX - this.drawW * 0.5;
     const baseTop = this.cy + this.recoilY - this.drawH * 0.5;
@@ -1155,9 +1244,13 @@ export class AhmetGame {
     ctx.drawImage(this.torsoBase, baseLeft, baseTop, this.drawW, this.drawH);
 
     // Pass 2: separate gırtlak-cut head object rotating & springing smoothly around (0.4954, 0.695)
+    const tension = this.hairGrab && this.hairPullAmt > 0.62 ? (this.hairPullAmt - 0.62) / 0.38 : 0;
+    const tremX = tension > 0 ? Math.sin(this.time * 47) * 0.45 * tension : 0;
+    const tremY = tension > 0 ? Math.cos(this.time * 53) * 0.35 * tension : 0;
+    const tremAng = tension > 0 ? Math.sin(this.time * 43) * 0.0022 * tension : 0;
     ctx.save();
-    ctx.translate(px0 + this.headOffX * this.drawW, py0 + this.headOffY * this.drawH);
-    ctx.rotate(this.neckAngle);
+    ctx.translate(px0 + this.headOffX * this.drawW + tremX, py0 + this.headOffY * this.drawH + tremY);
+    ctx.rotate(this.neckAngle + tremAng);
     ctx.translate(-px0, -py0);
     ctx.drawImage(this.portraitCanvas, baseLeft, baseTop, this.drawW, this.drawH);
 
@@ -1438,6 +1531,12 @@ export class AhmetGame {
           };
           this.neckActive = true;
           this._resetNeckTargets();
+          this.hairFlinch = Math.max(this.hairFlinch, 0.44);
+          this.flinchEmoteTimer = 0.52;
+          this.flinchEmoteSide = this.hairAnchorU < 0.5 ? -1 : 1;
+          this.headOffVy -= 0.24;
+          this.recoilVy -= 14;
+          this.shakeMag = Math.max(this.shakeMag, 1.8);
           this.animQueue = [];
           this.idleActionTimer = 1.6;
           this.idleTauntTimer = 6.5 + Math.random() * 3.5;
@@ -1556,6 +1655,12 @@ export class AhmetGame {
           hg.shedAccum = 0;
           hg.nextShedAt = 135 + Math.random() * 65;
           this._spawnFallingHairs(1, rawDx);
+        }
+
+        if (stepDist > 26 && this.flinchEmoteTimer <= 0.08) {
+          this.flinchEmoteTimer = 0.42;
+          this.flinchEmoteSide = this.hairAnchorU < 0.5 ? -1 : 1;
+          this.hairFlinch = Math.min(1, this.hairFlinch + 0.14);
         }
 
         this.neckActive = true;
@@ -2868,6 +2973,9 @@ export class AhmetGame {
     // 1) Base clean portrait (V4 separate head-object OR normal full-frame sprite cross-fade)
     if (useNeck) {
       this._drawNeckBilinear(pCtx, this.headClean, pw, ph);
+      if (this.hairFlinch > 0.02 && this.sprites['hurt-1']) {
+        this._compositeHairFlinch(pCtx, lm, pw, ph);
+      }
     } else {
       this._drawCrossFaded(pCtx, this.sprites, this.sprites.idle, pw, ph, alpha);
     }
@@ -3279,6 +3387,14 @@ export class AhmetGame {
       this.hairPullAmtV += (hk * (this.hairPullTargetAmt - this.hairPullAmt) - hdmp * this.hairPullAmtV) * dt;
       this.hairPullAmt = clamp(this.hairPullAmt + this.hairPullAmtV * dt, 0, 1.08);
 
+      if (this.hairGrab) {
+        const targetFlinch = clamp(0.30 + this.hairPullAmt * 0.68, 0, 1);
+        this.hairFlinch = lerp(this.hairFlinch, targetFlinch, 1 - Math.exp(-12 * dt));
+      } else {
+        this.hairFlinch = lerp(this.hairFlinch, 0, 1 - Math.exp(-7.5 * dt));
+        if (this.hairFlinch < 0.01) this.hairFlinch = 0;
+      }
+
       const posSettled =
         Math.hypot(this.neckX, this.neckY) < 0.008 &&
         Math.abs(this.neckAngle) < 0.006 &&
@@ -3303,10 +3419,17 @@ export class AhmetGame {
         this.headOffVy = 0;
         this.hairPullAmt = 0;
         this.hairPullAmtV = 0;
+        this.hairFlinch = 0;
         this.neckCurR = 3;
         this.neckCurC = 4;
         this.neckActive = false;
       }
+    } else if (this.hairFlinch > 0) {
+      this.hairFlinch = lerp(this.hairFlinch, 0, 1 - Math.exp(-7.5 * dt));
+      if (this.hairFlinch < 0.01) this.hairFlinch = 0;
+    }
+    if (this.flinchEmoteTimer > 0) {
+      this.flinchEmoteTimer = Math.max(0, this.flinchEmoteTimer - dt);
     }
 
     // Soft-mesh vertex springs ONLY for cheek-pinch & punch recoil (ZERO stretching during hair-pull!)
@@ -3370,6 +3493,9 @@ export class AhmetGame {
       this._composePortrait();
       if (this.neckActive && this.headReady) {
         this._drawSeparateHeadRig(ctx);
+        if (this.flinchEmoteTimer > 0) {
+          this._drawFlinchEmote(ctx);
+        }
       } else {
         this._drawMeshSprite(ctx, this.portraitCanvas);
       }
