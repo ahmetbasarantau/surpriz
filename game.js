@@ -458,23 +458,25 @@ export class AhmetGame {
     this.lastSnapUrl = null;
     this.noiseBuf = null;
 
-    // V5 Gırtlak-Level Separate Head Rig (9x7 = 63 poses) + 5-Point RealVisXL Hair Pulls
+    // V6 Gırtlak-Level Separate Head Rig (9x7 = 63 poses) + 7-Point Recursive RealVisXL+Refiner Hair Pulls (21 WebPs)
     this.hairGrab = null;
     this.neckActive = false;
     this.headReady = false;
     this.headPivot = { u: 0.4954, v: 0.695 };
     this.hairPoints = [
-      { id: 'p0', anchor: [0.35, 0.25], dir: [-0.88, -0.47] },
-      { id: 'p1', anchor: [0.41, 0.17], dir: [-0.58, -0.81] },
-      { id: 'p2', anchor: [0.51, 0.15], dir: [0.02, -1.0] },
-      { id: 'p3', anchor: [0.61, 0.17], dir: [0.58, -0.81] },
-      { id: 'p4', anchor: [0.67, 0.27], dir: [0.88, -0.47] },
+      { id: 'p0', anchor: [0.33, 0.27], dir: [-0.94, -0.34] },
+      { id: 'p1', anchor: [0.37, 0.20], dir: [-0.78, -0.62] },
+      { id: 'p2', anchor: [0.44, 0.16], dir: [-0.42, -0.91] },
+      { id: 'p3', anchor: [0.52, 0.14], dir: [0.04, -1.0] },
+      { id: 'p4', anchor: [0.60, 0.16], dir: [0.48, -0.88] },
+      { id: 'p5', anchor: [0.66, 0.22], dir: [0.80, -0.60] },
+      { id: 'p6', anchor: [0.69, 0.29], dir: [0.94, -0.34] },
     ];
-    this.activeHairPt = 2;
-    this.hairPullAmt = 0;   // 0..1 smooth springy tug -> strong pull blend across s1/s2
+    this.activeHairPt = 3;
+    this.hairPullAmt = 0;   // 0..1 smooth springy blend across 0 -> s1 -> s2 -> s3
     this.hairPullAmtV = 0;
     this.hairPullTargetAmt = 0;
-    this.hairPullImgs = {}; // { p0_s1: Image, p0_s2: Image, ... }
+    this.hairPullImgs = {}; // { p0_s1..p6_s3: Image }
     this.neckX = 0;         // -1 (left) .. +1 (right) for 9x7 LivePortrait grid
     this.neckY = 0;         // -1 (up)   .. +1 (down)  for 9x7 LivePortrait grid
     this.neckVx = 0;
@@ -490,8 +492,8 @@ export class AhmetGame {
     this.headOffVy = 0;
     this.headTargetOffX = 0;
     this.headTargetOffY = 0;
-    this.hairAnchorU = 0.51;
-    this.hairAnchorV = 0.15;
+    this.hairAnchorU = 0.52;
+    this.hairAnchorV = 0.14;
     this.fallingHairs = [];
     this.neckCurR = 3;
     this.neckCurC = 4;
@@ -903,7 +905,7 @@ export class AhmetGame {
       const phase1DmgKeys = ['idle', 'slap-left-2', 'slap-right-2', 'ko-1', 'ko-2'];
       const phase1DmgSet = new Set(phase1DmgKeys);
 
-      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=45')
+      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=46')
         .then((r) => (r.ok ? r.json() : {}))
         .then((d) => {
           this.landmarks = d;
@@ -951,15 +953,15 @@ export class AhmetGame {
         ...ALL_FRAMES.filter((n) => n !== 'idle').map((n) =>
           this._loadImg(`./assets/ahmet/soot/${n}.webp?v=18`, this.soot, n)
         ),
-        // Priority progressive preload for V5 gırtlak-cut 9x7 rig + 10 RealVisXL hair pulls
+        // Priority progressive preload for V6 gırtlak-cut 9x7 rig + 21 recursive RealVisXL+Refiner hair pulls
         (() => {
           const priorityJobs = [
-            this._loadImg('./assets/ahmet/torso_base.webp?v=45', null, '').then((im) => { this.torsoBase = im; }),
+            this._loadImg('./assets/ahmet/torso_base.webp?v=46', null, '').then((im) => { this.torsoBase = im; }),
           ];
-          for (let p = 0; p < 5; p++) {
-            for (const s of ['s1', 's2']) {
+          for (let p = 0; p < 7; p++) {
+            for (const s of ['s1', 's2', 's3']) {
               const hk = `p${p}_${s}`;
-              priorityJobs.push(this._loadImg(`./assets/ahmet/hair_pull/${hk}.webp?v=45`, this.hairPullImgs, hk));
+              priorityJobs.push(this._loadImg(`./assets/ahmet/hair_pull/${hk}.webp?v=46`, this.hairPullImgs, hk));
             }
           }
           // Load center 3x3 clean head poses first so hair mode is instantly responsive
@@ -1159,11 +1161,12 @@ export class AhmetGame {
     ctx.translate(-px0, -py0);
     ctx.drawImage(this.portraitCanvas, baseLeft, baseTop, this.drawW, this.drawH);
 
-    // Pass 3: RealVisXL-trained hair pull overlay (p0..p4, smooth s1 -> s2 cross-fade) locked to eye-line!
+    // Pass 3: V6 recursive RealVisXL+Refiner hair-pull overlay (p0..p6, smooth 0 -> s1 -> s2 -> s3 cross-fade)
     if (this.hairPullAmt > 0.02) {
       const s1 = this.hairPullImgs[`p${this.activeHairPt}_s1`];
       const s2 = this.hairPullImgs[`p${this.activeHairPt}_s2`];
-      if (s1 || s2) {
+      const s3 = this.hairPullImgs[`p${this.activeHairPt}_s3`];
+      if (s1 || s2 || s3) {
         const idleLm = this.landmarks.head_r3_c4 || this.landmarks.idle || DEFAULT_LMK;
         const curLm = this._getLiveLmk();
         const idleAng = Math.atan2(idleLm.re[1] - idleLm.le[1], idleLm.re[0] - idleLm.le[0]);
@@ -1180,24 +1183,22 @@ export class AhmetGame {
         ctx.translate(-(baseLeft + idleEx * this.drawW), -(baseTop + idleEy * this.drawH));
 
         const amt = clamp(this.hairPullAmt, 0, 1);
-        if (amt <= 0.55) {
-          if (s1) {
-            ctx.globalAlpha = clamp(amt / 0.55, 0, 1);
-            ctx.drawImage(s1, baseLeft, baseTop, this.drawW, this.drawH);
-          } else if (s2) {
-            ctx.globalAlpha = clamp(amt / 0.55, 0, 1);
-            ctx.drawImage(s2, baseLeft, baseTop, this.drawW, this.drawH);
+        const drawLayer = (img, a) => {
+          if (img && a > 0.01) {
+            ctx.globalAlpha = clamp(a, 0, 1);
+            ctx.drawImage(img, baseLeft, baseTop, this.drawW, this.drawH);
           }
+        };
+        if (amt <= 0.33) {
+          drawLayer(s1 || s2 || s3, amt / 0.33);
+        } else if (amt <= 0.66) {
+          const t = (amt - 0.33) / 0.33;
+          drawLayer(s1, 1 - t);
+          drawLayer(s2 || s3 || s1, t);
         } else {
-          const t = clamp((amt - 0.55) / 0.45, 0, 1);
-          if (s1 && t < 0.99) {
-            ctx.globalAlpha = 1 - t;
-            ctx.drawImage(s1, baseLeft, baseTop, this.drawW, this.drawH);
-          }
-          if (s2) {
-            ctx.globalAlpha = t;
-            ctx.drawImage(s2, baseLeft, baseTop, this.drawW, this.drawH);
-          }
+          const t = (amt - 0.66) / 0.34;
+          drawLayer(s2 || s1, 1 - t);
+          drawLayer(s3 || s2 || s1, t);
         }
         ctx.restore();
       }
