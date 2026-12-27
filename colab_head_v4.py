@@ -78,9 +78,8 @@ import torch.nn.functional as F
 from PIL import Image, ImageDraw
 from torchvision import transforms
 from transformers import (
-    AutoImageProcessor,
     AutoModelForImageSegmentation,
-    AutoModelForSemanticSegmentation,
+    SegformerForSemanticSegmentation,
 )
 
 for sub in ("head", "head/dmg1", "head/dmg2", "head/soot"):
@@ -111,10 +110,9 @@ def load_birefnet():
 def load_face_parser():
     print("Loading jonathandinu/face-parsing (SegFormer-B5)...")
     model_id = "jonathandinu/face-parsing"
-    proc = AutoImageProcessor.from_pretrained(model_id)
-    model = AutoModelForSemanticSegmentation.from_pretrained(model_id).to(DEVICE)
+    model = SegformerForSemanticSegmentation.from_pretrained(model_id).to(DEVICE)
     model.eval()
-    return proc, model
+    return None, model
 
 
 @torch.no_grad()
@@ -133,8 +131,13 @@ def matte_birefnet(model, pil_rgb, size=1024):
 @torch.no_grad()
 def parse_face(proc, model, pil_rgb):
     W, H = pil_rgb.size
-    inputs = proc(images=pil_rgb, return_tensors="pt").to(DEVICE)
-    logits = model(**inputs).logits  # (1, 19, h, w)
+    tf = transforms.Compose([
+        transforms.Resize((512, 512)),
+        transforms.ToTensor(),
+        transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
+    ])
+    pixel_values = tf(pil_rgb).unsqueeze(0).to(DEVICE)
+    logits = model(pixel_values=pixel_values).logits  # (1, 19, h, w)
     upsampled = F.interpolate(logits, size=(H, W), mode="bilinear", align_corners=False)
     probs = F.softmax(upsampled, dim=1)[0].float().cpu().numpy()  # (19, H, W)
     # Classes: 0=bg, 1=skin, 2=nose, 3=eye_g, 4=l_eye, 5=r_eye, 6=l_brow, 7=r_brow,
