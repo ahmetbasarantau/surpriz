@@ -196,17 +196,40 @@ def run_grid():
         mask_crop = cv2.imread(os.path.join(lp_dir, "src", "utils", "resources", "mask_template.png"), cv2.IMREAD_COLOR)
     mask_ori = prepare_paste_back(mask_crop, M_c2o, dsize=(W, H))
 
-    # Extract 3D features for ALL 4 layers using CLEAN's exact crop transform M_o2c so they align 1:1!
+    # Compute EXACT inverse of M_c2o so every injury layer crops to 256x256 pixel-identically to clean!
+    # Check whether M_c2o maps 512x512 or 256x256 to (W, H) by testing against crop_info['img_crop_256x256']!
+    c256_ref = crop_info["img_crop_256x256"]
+    M_inv_raw = cv2.invertAffineTransform(M_c2o[:2, :])
+    cand_256 = cv2.warpAffine(clean_rgb, M_inv_raw, (256, 256), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+    cand_512 = cv2.resize(
+        cv2.warpAffine(clean_rgb, M_inv_raw, (512, 512), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT),
+        (256, 256), interpolation=cv2.INTER_AREA
+    )
+    err_256 = float(np.abs(cand_256.astype(np.float32) - c256_ref.astype(np.float32)).mean())
+    err_512 = float(np.abs(cand_512.astype(np.float32) - c256_ref.astype(np.float32)).mean())
+    if err_512 < err_256:
+        crop_sz = 512
+        print(f"Crop matrix maps 512x512 -> (W,H) (err_512={err_512:.2f} vs err_256={err_256:.2f})")
+    else:
+        crop_sz = 256
+        print(f"Crop matrix maps 256x256 -> (W,H) (err_256={err_256:.2f} vs err_512={err_512:.2f})")
+
+    # Extract 3D features for ALL 4 layers using CLEAN's exact crop transform!
+    # CRITICAL: dmg1/dmg2/soot are sparse alpha overlays — composite each OVER clean_rgba FIRST
+    # so LivePortrait warps a FULL photorealistic bruised/bloody/sooty face 1:1 with clean!
     src_feats = {}
     src_rgbs = {}
     for name in ("clean", "dmg1", "dmg2", "soot"):
-        rgb = composite_on_bg(sources[name])
-        src_rgbs[name] = rgb
         if name == "clean":
-            crop_256 = crop_info["img_crop_256x256"]
+            rgb = clean_rgb
+            crop_256 = c256_ref
         else:
-            # Warp injury layer with clean's EXACT affine crop matrix -> 100.0% pixel-aligned!
-            crop_256 = cv2.warpAffine(rgb, M_o2c[:2, :], (256, 256), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+            full_layer = clean_rgba.copy()
+            full_layer.alpha_composite(sources[name])
+            rgb = composite_on_bg(full_layer)
+            warped = cv2.warpAffine(rgb, M_inv_raw, (crop_sz, crop_sz), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+            crop_256 = cv2.resize(warped, (256, 256), interpolation=cv2.INTER_AREA) if crop_sz != 256 else warped
+        src_rgbs[name] = rgb
         I_s = wrapper.prepare_source(crop_256)
         src_feats[name] = wrapper.extract_feature_3d(I_s)
         if name == "clean":
