@@ -99,8 +99,9 @@ def matte_birefnet(model, pil_rgb, size=1024):
         transforms.ToTensor(),
         transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
     ])
-    inp = tf(pil_rgb).unsqueeze(0).to(DEVICE)
-    pred = model(inp)[-1].sigmoid().cpu()[0, 0].numpy()
+    param_dtype = next(model.parameters()).dtype
+    inp = tf(pil_rgb).unsqueeze(0).to(device=DEVICE, dtype=param_dtype)
+    pred = model(inp)[-1].sigmoid().float().cpu()[0, 0].numpy()
     mask = cv2.resize(pred, pil_rgb.size, interpolation=cv2.INTER_LINEAR)
     return np.clip(mask, 0.0, 1.0)
 
