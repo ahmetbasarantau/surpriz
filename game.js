@@ -923,7 +923,7 @@ export class AhmetGame {
       const phase1DmgKeys = ['idle', 'slap-left-2', 'slap-right-2', 'ko-1', 'ko-2'];
       const phase1DmgSet = new Set(phase1DmgKeys);
 
-      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=53')
+      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=54')
         .then((r) => (r.ok ? r.json() : {}))
         .then((d) => {
           this.landmarks = d;
@@ -944,10 +944,10 @@ export class AhmetGame {
       const pillowPromise = this._loadImg('./assets/ahmet/fx-pillow.webp?v=49', null, '').then((im) => {
         this.fxPillow = im;
       });
-      const waterSplashPromise = this._loadImg('./assets/ahmet/fx-water-splash.webp?v=53', null, '').then((im) => {
+      const waterSplashPromise = this._loadImg('./assets/ahmet/fx-water-splash.webp?v=54', null, '').then((im) => {
         this.fxWaterSplash = im;
       });
-      const featherPromise = this._loadImg('./assets/ahmet/fx-feather.webp?v=53', null, '').then((im) => {
+      const featherPromise = this._loadImg('./assets/ahmet/fx-feather.webp?v=54', null, '').then((im) => {
         this.fxFeather = im;
       });
 
@@ -2342,13 +2342,35 @@ export class AhmetGame {
   launchWater() {
     this.idleTauntTimer = 6.0 + Math.random() * 4.0;
     this._playAnim('surprised', true);
+    const sx = 46;
+    const sy = this.height - 84;
+    const tx = this.cx + (Math.random() - 0.5) * this.drawW * 0.24;
+    const ty = this.cy - this.drawH * 0.08;
+    const droplets = [];
+    for (let i = 0; i < 34; i++) {
+      droplets.push({
+        ox: (Math.random() - 0.5) * 26,
+        oy: (Math.random() - 0.5) * 20,
+        dx: (Math.random() - 0.5) * 76,
+        dy: (Math.random() - 0.5) * 58,
+        delay: Math.random() * 0.14,
+        arcH: 118 + Math.random() * 72,
+        size: 2.0 + Math.random() * 4.6,
+        stretch: 1.5 + Math.random() * 1.8,
+        alpha: 0.34 + Math.random() * 0.42,
+      });
+    }
     this.waterStreams.push({
-      sx: 52,
-      sy: this.height - 90,
-      tx: this.cx + (Math.random() - 0.5) * this.drawW * 0.26,
-      ty: this.cy - this.drawH * 0.08,
+      sx,
+      sy,
+      tx,
+      ty,
       t: 0,
-      dur: 0.32,
+      dur: 0.44,
+      hitDone: false,
+      arcH: 148,
+      rotOffset: (Math.random() - 0.5) * 0.45,
+      droplets,
     });
   }
 
@@ -2417,16 +2439,6 @@ export class AhmetGame {
         life: 0.42 + Math.random() * 0.28,
       });
     }
-    this.blastRings.push({
-      x: tx,
-      y: ty,
-      r: 12,
-      maxR: 112,
-      lw: 10,
-      color: '215, 240, 255',
-      age: 0,
-      life: 0.36,
-    });
 
     // Mix of tiny clinging beads + heavier trickling drops strictly inside Ahmet's portrait silhouette
     for (let i = 0; i < 28; i++) {
@@ -3691,8 +3703,7 @@ export class AhmetGame {
       const alpha = t < 0.14 ? t / 0.14 : Math.max(0, 1 - (t - 0.14) / 0.86);
       const sz = wb.size * sc;
       ctx.save();
-      ctx.globalCompositeOperation = 'screen';
-      ctx.globalAlpha = alpha * 0.94;
+      ctx.globalAlpha = alpha * 0.88;
       ctx.translate(wb.x, wb.y + 24 * t);
       ctx.rotate(wb.rot);
       ctx.drawImage(this.fxWaterSplash, -sz * 0.5, -sz * 0.5, sz, sz);
@@ -3711,17 +3722,17 @@ export class AhmetGame {
       sp.x += sp.vx * dt;
       sp.y += sp.vy * dt;
       const spd = Math.hypot(sp.vx, sp.vy);
-      const len = clamp(spd * 0.036, sp.r * 2.0, 22);
+      const len = clamp(spd * 0.030, sp.r * 1.8, 17);
       const ang = Math.atan2(sp.vy, sp.vx);
-      const alpha = (1 - sp.age / sp.life) * 0.86;
+      const alpha = (1 - sp.age / sp.life) * 0.72;
       ctx.save();
       ctx.translate(sp.x, sp.y);
       ctx.rotate(ang);
       ctx.globalAlpha = alpha;
       const lg = ctx.createLinearGradient(-len, 0, sp.r, 0);
-      lg.addColorStop(0, 'rgba(195, 234, 255, 0)');
-      lg.addColorStop(0.55, 'rgba(210, 240, 255, 0.52)');
-      lg.addColorStop(1, 'rgba(255, 255, 255, 0.92)');
+      lg.addColorStop(0, 'rgba(170, 214, 240, 0)');
+      lg.addColorStop(0.55, 'rgba(188, 226, 248, 0.44)');
+      lg.addColorStop(1, 'rgba(242, 250, 255, 0.78)');
       ctx.fillStyle = lg;
       ctx.beginPath();
       ctx.moveTo(-len, 0);
@@ -3792,67 +3803,102 @@ export class AhmetGame {
       ctx.restore();
     }
 
-    // Fluid tapered glassy water ribbon along parabolic arc
+    // Organic tossed water sheet & scattered ballistic droplets (replaces laser beam)
     for (let i = this.waterStreams.length - 1; i >= 0; i--) {
       const ws = this.waterStreams[i];
       ws.t += dt / ws.dur;
-      if (ws.t >= 1) {
+      if (ws.t >= 0.96 && !ws.hitDone) {
+        ws.hitDone = true;
         this._onWaterHit(ws.tx, ws.ty);
+      }
+      if (ws.t >= 1.18) {
         this.waterStreams.splice(i, 1);
         continue;
       }
-      const arcPt = (tt) => ({
-        x: lerp(ws.sx, ws.tx, tt),
-        y: lerp(ws.sy, ws.ty, tt) - Math.sin(tt * Math.PI) * 145,
-      });
-      const segs = 14;
-      const tailLen = 0.26;
-      const head = arcPt(ws.t);
-      // Spawn 2 delicate trailing mist droplets along the flying jet
-      if (Math.random() > 0.25) {
-        const mp = arcPt(Math.max(0, ws.t - 0.04));
+      const arcPt = (tt, d) => {
+        const ox = d ? d.ox : 0;
+        const oy = d ? d.oy : 0;
+        const dx = d ? d.dx : 0;
+        const dy = d ? d.dy : 0;
+        const h = d ? d.arcH : ws.arcH;
+        return {
+          x: lerp(ws.sx + ox, ws.tx + dx, tt),
+          y: lerp(ws.sy + oy, ws.ty + dy, tt) - Math.sin(tt * Math.PI) * h,
+        };
+      };
+
+      const mainT = clamp(ws.t, 0, 1);
+      const cur = arcPt(mainT, null);
+      const prev = arcPt(Math.max(0, mainT - 0.04), null);
+      const dirAng = Math.atan2(cur.y - prev.y, cur.x - prev.x);
+
+      // Trailing misty break-up droplets behind the thrown water sheet
+      if (mainT > 0.04 && mainT < 0.94 && Math.random() > 0.2) {
         this.waterSplashes.push({
-          x: mp.x + (Math.random() - 0.5) * 6,
-          y: mp.y + (Math.random() - 0.5) * 6,
-          vx: (ws.tx - ws.sx) * 0.45 + (Math.random() - 0.5) * 65,
-          vy: -40 + (Math.random() - 0.5) * 60,
-          r: 1.4 + Math.random() * 1.4,
+          x: cur.x + (Math.random() - 0.5) * 26,
+          y: cur.y + (Math.random() - 0.5) * 22,
+          vx: (ws.tx - ws.sx) * (0.28 + Math.random() * 0.2) + (Math.random() - 0.5) * 75,
+          vy: -65 + (Math.random() - 0.5) * 75,
+          r: 1.3 + Math.random() * 1.9,
           age: 0,
-          life: 0.28 + Math.random() * 0.16,
+          life: 0.30 + Math.random() * 0.20,
         });
       }
-      ctx.save();
-      ctx.lineCap = 'round';
-      for (let k = 0; k < segs; k++) {
-        const t0 = Math.max(0, ws.t - tailLen * (1 - k / segs));
-        const t1 = Math.max(0, ws.t - tailLen * (1 - (k + 1) / segs));
-        if (t1 <= t0) continue;
-        const p0 = arcPt(t0);
-        const p1 = arcPt(t1);
-        const frac = (k + 1) / segs;
-        ctx.strokeStyle = `rgba(190, 234, 255, ${(0.18 + frac * 0.52).toFixed(3)})`;
-        ctx.lineWidth = 2.5 + frac * 11.5;
-        ctx.beginPath();
-        ctx.moveTo(p0.x, p0.y);
-        ctx.lineTo(p1.x, p1.y);
-        ctx.stroke();
 
-        ctx.strokeStyle = `rgba(255, 255, 255, ${(0.22 + frac * 0.58).toFixed(3)})`;
-        ctx.lineWidth = 0.8 + frac * 3.8;
-        ctx.beginPath();
-        ctx.moveTo(p0.x, p0.y - 1.2);
-        ctx.lineTo(p1.x, p1.y - 1.2);
-        ctx.stroke();
+      // Soft translucent flying water sheet using real splash texture stretched along trajectory
+      if (this.fxWaterSplash && ws.t <= 0.99) {
+        const sheetAlpha =
+          mainT < 0.12
+            ? mainT / 0.12
+            : mainT > 0.85
+            ? (1 - mainT) / 0.15
+            : 1;
+        const sheetSize = lerp(58, 128, mainT);
+        ctx.save();
+        ctx.translate(cur.x, cur.y);
+        ctx.rotate(dirAng + ws.rotOffset * 0.4);
+        ctx.scale(1.18, 0.52);
+        ctx.globalAlpha = clamp(sheetAlpha, 0, 1) * 0.72;
+        ctx.drawImage(
+          this.fxWaterSplash,
+          -sheetSize * 0.5,
+          -sheetSize * 0.5,
+          sheetSize,
+          sheetSize
+        );
+        ctx.restore();
       }
-      // Glossy bright leading water bulb
-      const bg = ctx.createRadialGradient(head.x - 2, head.y - 2, 1, head.x, head.y, 10);
-      bg.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
-      bg.addColorStop(0.55, 'rgba(204, 238, 255, 0.72)');
-      bg.addColorStop(1, 'rgba(180, 226, 255, 0)');
-      ctx.fillStyle = bg;
-      ctx.beginPath();
-      ctx.arc(head.x, head.y, 10, 0, Math.PI * 2);
-      ctx.fill();
+
+      // Independent glass-like ballistic droplets fanning outward
+      ctx.save();
+      for (let d = 0; d < ws.droplets.length; d++) {
+        const dr = ws.droplets[d];
+        const dtNorm = ws.t - dr.delay;
+        if (dtNorm <= 0 || dtNorm >= 1) continue;
+        const p = arcPt(dtNorm, dr);
+        const p0 = arcPt(Math.max(0, dtNorm - 0.03), dr);
+        const ang = Math.atan2(p.y - p0.y, p.x - p0.x);
+        const fade = dtNorm < 0.08 ? dtNorm / 0.08 : 1 - Math.pow(dtNorm, 3) * 0.35;
+        const r = dr.size * (0.78 + dtNorm * 0.34);
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(ang);
+        ctx.globalAlpha = dr.alpha * fade;
+        // Soft water body with cool refraction rim (no neon white core)
+        ctx.fillStyle = 'rgba(182, 224, 246, 0.62)';
+        ctx.strokeStyle = 'rgba(118, 168, 202, 0.45)';
+        ctx.lineWidth = 0.75;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * dr.stretch * 0.5, r * 0.56, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Tiny specular glint on upper edge
+        ctx.fillStyle = 'rgba(248, 253, 255, 0.78)';
+        ctx.beginPath();
+        ctx.arc(r * 0.18, -r * 0.16, Math.max(0.8, r * 0.2), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
       ctx.restore();
     }
 

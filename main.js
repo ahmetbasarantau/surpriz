@@ -1,8 +1,9 @@
-import { BouquetCanvas } from './bouquet.js?v=53';
-import { MusicBoxAudio } from './audio.js?v=53';
+import { BouquetCanvas } from './bouquet.js?v=54';
+import { MusicBoxAudio } from './audio.js?v=54';
 
 const giftStage = document.getElementById('gift-stage');
 const giftBtn = document.getElementById('gift-btn');
+const iosPermBtn = document.getElementById('ios-perm-btn');
 const bgMusic = document.getElementById('bg-music');
 const actionBar = document.getElementById('action-bar');
 
@@ -216,16 +217,41 @@ function attachGyroListener() {
   );
 }
 
+let motionPermRequested = false;
+
+function needsMotionPermission() {
+  return (
+    (typeof DeviceOrientationEvent !== 'undefined' &&
+      typeof DeviceOrientationEvent.requestPermission === 'function') ||
+    (typeof DeviceMotionEvent !== 'undefined' &&
+      typeof DeviceMotionEvent.requestPermission === 'function')
+  );
+}
+
+function hideIosPermBtn() {
+  if (!iosPermBtn || iosPermBtn.hidden) return;
+  iosPermBtn.classList.add('is-done');
+  setTimeout(() => {
+    iosPermBtn.hidden = true;
+  }, 380);
+}
+
 function requestMotionPermissions() {
+  if (motionPermRequested) return;
+  motionPermRequested = true;
+
+  const jobs = [];
   if (
     typeof DeviceOrientationEvent !== 'undefined' &&
     typeof DeviceOrientationEvent.requestPermission === 'function'
   ) {
-    DeviceOrientationEvent.requestPermission()
-      .then((res) => {
-        if (res === 'granted') attachGyroListener();
-      })
-      .catch(() => {});
+    jobs.push(
+      DeviceOrientationEvent.requestPermission()
+        .then((res) => {
+          if (res === 'granted') attachGyroListener();
+        })
+        .catch(() => {})
+    );
   } else {
     attachGyroListener();
   }
@@ -234,8 +260,30 @@ function requestMotionPermissions() {
     typeof DeviceMotionEvent !== 'undefined' &&
     typeof DeviceMotionEvent.requestPermission === 'function'
   ) {
-    DeviceMotionEvent.requestPermission().catch(() => {});
+    jobs.push(DeviceMotionEvent.requestPermission().catch(() => {}));
   }
+
+  if (jobs.length > 0) {
+    Promise.allSettled(jobs).then(hideIosPermBtn);
+  } else {
+    hideIosPermBtn();
+  }
+}
+
+if (needsMotionPermission() && iosPermBtn) {
+  iosPermBtn.hidden = false;
+  iosPermBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    requestMotionPermissions();
+  });
+  // Allow tapping anywhere on the welcome backdrop (outside the gift box) to grant permissions too
+  giftStage.addEventListener('click', (e) => {
+    if (!opened && !motionPermRequested && !giftBtn.contains(e.target)) {
+      requestMotionPermissions();
+    }
+  });
+} else {
+  attachGyroListener();
 }
 
 function updateAudioUi(on) {
@@ -428,8 +476,7 @@ function openGift() {
   if (opened) return;
   opened = true;
 
-  // Request iOS 14 gyroscope / motion permission cleanly on direct user gesture
-  requestMotionPermissions();
+  hideIosPermBtn();
 
   // Start Nilüfer - Ta Uzak Yollardan synchronously inside the click gesture
   audio.startMusic();
@@ -550,7 +597,7 @@ audioBtn.addEventListener('click', () => {
 if (gameOpenBtn && gameOverlay) {
   gameOpenBtn.addEventListener('click', async () => {
     if (!ahmetGame) {
-      const mod = await import('./game.js?v=53');
+      const mod = await import('./game.js?v=54');
       ahmetGame = new mod.AhmetGame({
         overlayEl: gameOverlay,
         onClose: () => {
