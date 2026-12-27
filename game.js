@@ -463,6 +463,8 @@ export class AhmetGame {
     this.neckVy = 0;
     this.neckTargetX = 0;
     this.neckTargetY = 0;
+    this.neckCurR = 2;
+    this.neckCurC = 2;
     this.neckClean = {};
     this.neckDmg1 = {};
     this.neckDmg2 = {};
@@ -878,7 +880,7 @@ export class AhmetGame {
       const phase1DmgKeys = ['idle', 'slap-left-2', 'slap-right-2', 'ko-1', 'ko-2'];
       const phase1DmgSet = new Set(phase1DmgKeys);
 
-      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=39')
+      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=40')
         .then((r) => (r.ok ? r.json() : {}))
         .then((d) => {
           this.landmarks = d;
@@ -1036,62 +1038,29 @@ export class AhmetGame {
     return uv.v >= 0.04 && uv.v <= 0.36 && uv.u >= 0.22 && uv.u <= 0.78;
   }
 
-  _getNeckBlend() {
+  _getNeckCell() {
     const gx = clamp((this.neckX + 1) * 2, 0, 4);
     const gy = clamp((this.neckY + 1) * 2, 0, 4);
-    const c0 = Math.min(3, Math.floor(gx));
-    const r0 = Math.min(3, Math.floor(gy));
-    const c1 = c0 + 1;
-    const r1 = r0 + 1;
-    const fx = gx - c0;
-    const fy = gy - r0;
-    return {
-      fx,
-      fy,
-      k00: `neck_r${r0}_c${c0}`,
-      k10: `neck_r${r0}_c${c1}`,
-      k01: `neck_r${r1}_c${c0}`,
-      k11: `neck_r${r1}_c${c1}`,
-    };
+    // Tiny hysteresis deadzone prevents boundary flicker while dragging smoothly
+    if (Math.abs(gx - this.neckCurC) > 0.56) {
+      this.neckCurC = clamp(Math.round(gx), 0, 4);
+    }
+    if (Math.abs(gy - this.neckCurR) > 0.56) {
+      this.neckCurR = clamp(Math.round(gy), 0, 4);
+    }
+    const r = this.neckCurR;
+    const c = this.neckCurC;
+    return { r, c, key: `neck_r${r}_c${c}` };
   }
 
   _drawNeckBilinear(targetCtx, map, pw, ph) {
-    const nb = this._getNeckBlend();
-    const i00 = map[nb.k00] || map.neck_r2_c2;
-    const i10 = map[nb.k10] || i00;
-    const i01 = map[nb.k01] || i00;
-    const i11 = map[nb.k11] || i01;
-    if (!i00) return false;
-
-    const nt = this.ntCtx;
-    const nbC = this.nbCtx;
-    nt.clearRect(0, 0, pw, ph);
-    nbC.clearRect(0, 0, pw, ph);
-
-    nt.globalCompositeOperation = 'source-over';
-    nt.globalAlpha = 1;
-    nt.drawImage(i00, 0, 0, pw, ph);
-    if (nb.fx > 0.005 && i10 !== i00) {
-      nt.globalAlpha = nb.fx;
-      nt.drawImage(i10, 0, 0, pw, ph);
-    }
-
-    nbC.globalCompositeOperation = 'source-over';
-    nbC.globalAlpha = 1;
-    nbC.drawImage(i01, 0, 0, pw, ph);
-    if (nb.fx > 0.005 && i11 !== i01) {
-      nbC.globalAlpha = nb.fx;
-      nbC.drawImage(i11, 0, 0, pw, ph);
-    }
-
+    // Razor-sharp single-pose nearest cell draw: ZERO double-image ghosting on face/ears/bruises!
+    const { key } = this._getNeckCell();
+    const img = map[key] || map.neck_r2_c2;
+    if (!img) return false;
     targetCtx.globalCompositeOperation = 'source-over';
     targetCtx.globalAlpha = 1;
-    targetCtx.drawImage(this.neckTopCanvas, 0, 0, pw, ph);
-    if (nb.fy > 0.005) {
-      targetCtx.globalAlpha = nb.fy;
-      targetCtx.drawImage(this.neckBotCanvas, 0, 0, pw, ph);
-    }
-    targetCtx.globalAlpha = 1;
+    targetCtx.drawImage(img, 0, 0, pw, ph);
     return true;
   }
 
@@ -1353,6 +1322,13 @@ export class AhmetGame {
       }
 
       if (this.hairGrab) {
+        if (e.pointerType === 'mouse' && e.buttons === 0) {
+          this.hairGrab = null;
+          this.neckTargetX = 0;
+          this.neckTargetY = 0;
+          this.animQueue = [];
+          return;
+        }
         const hg = this.hairGrab;
         const stepDist = Math.hypot(e.clientX - hg.lastX, e.clientY - hg.lastY);
         hg.lastX = e.clientX;
@@ -1597,10 +1573,8 @@ export class AhmetGame {
 
   _getLiveLmk() {
     if (this.neckActive && this.neckReady) {
-      const nb = this._getNeckBlend();
-      const top = lerpLmk(this._getFrameLmk(nb.k00), this._getFrameLmk(nb.k10), nb.fx);
-      const bot = lerpLmk(this._getFrameLmk(nb.k01), this._getFrameLmk(nb.k11), nb.fx);
-      return lerpLmk(top, bot, nb.fy);
+      const { key } = this._getNeckCell();
+      return this._getFrameLmk(key);
     }
     const a = this._getFrameLmk(this.prevFrame);
     const b = this._getFrameLmk(this.currFrame);
@@ -2820,6 +2794,18 @@ export class AhmetGame {
     ctx.scale(this.squashX * this.camZoom, this.squashY * this.camZoom);
     ctx.translate(-(this.cx + this.recoilX), -(this.cy + this.recoilY));
 
+    // Skip 160-triangle mesh whenever undeformed -> ZERO diagonal grid seams on shirt/face!
+    let maxDisp = 0;
+    for (const vt of this.verts) {
+      const m = Math.abs(vt.dx) + Math.abs(vt.dy);
+      if (m > maxDisp) maxDisp = m;
+    }
+    if (!this.pinch && maxDisp < 0.0028) {
+      ctx.drawImage(img, baseLeft, baseTop, this.drawW, this.drawH);
+      ctx.restore();
+      return;
+    }
+
     const getV = (i, j) => this.verts[j * (GRID_X + 1) + i];
 
     for (let j = 0; j < GRID_Y; j++) {
@@ -3042,21 +3028,23 @@ export class AhmetGame {
 
     // Continuous 2D damped neck-joint spring ("frei gelenk")
     if (this.neckActive) {
-      const k = this.hairGrab ? 165 : 92;
-      const dmp = this.hairGrab ? 18 : 11.5;
+      const k = this.hairGrab ? 190 : 135;
+      const dmp = this.hairGrab ? 20 : 14;
       this.neckVx += (k * (this.neckTargetX - this.neckX) - dmp * this.neckVx) * dt;
       this.neckVy += (k * (this.neckTargetY - this.neckY) - dmp * this.neckVy) * dt;
       this.neckX = clamp(this.neckX + this.neckVx * dt, -1, 1);
       this.neckY = clamp(this.neckY + this.neckVy * dt, -1, 1);
       if (
         !this.hairGrab &&
-        Math.hypot(this.neckX, this.neckY) < 0.015 &&
-        Math.hypot(this.neckVx, this.neckVy) < 0.05
+        Math.hypot(this.neckX, this.neckY) < 0.02 &&
+        Math.hypot(this.neckVx, this.neckVy) < 0.06
       ) {
         this.neckX = 0;
         this.neckY = 0;
         this.neckVx = 0;
         this.neckVy = 0;
+        this.neckCurR = 2;
+        this.neckCurC = 2;
         this.neckActive = false;
       }
     }
@@ -3092,6 +3080,10 @@ export class AhmetGame {
     }
 
     const ctx = this.ctx;
+    // Defensive DPR transform reset guarantees zero 2/3-scale clipping on mobile/resize
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
     ctx.clearRect(0, 0, this.width, this.height);
     const sx = (Math.random() - 0.5) * this.shakeMag;
     const sy = (Math.random() - 0.5) * this.shakeMag;
