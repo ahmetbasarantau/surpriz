@@ -4,7 +4,7 @@
 // Voice recording slots are intentionally left empty so the user can drop in
 // their own short clips later (no synthetic game SFX per request).
 
-const VOICE_VER = 'v=50';
+const VOICE_VER = 'v=51';
 const vUrl = (file) => `./assets/ahmet/voices/${file}?${VOICE_VER}`;
 
 // Paket 4 (Deneysel): Beğenilmezse false yapıp tek satırda kapatılabilir.
@@ -30,7 +30,7 @@ const ACCESSORY_META = {
 const MAX_ACCESSORIES = 6;
 
 export const VOICE_CLIPS = {
-  open: [vUrl('open_01.mp3')],
+  open: [vUrl('idle_03.mp3')],
   hii: [vUrl('hii_01.mp3')],
   slap: [1, 2, 3, 4, 5, 6].map((i) => vUrl(`slap_0${i}.mp3`)),
   hair: [1, 2, 3, 4, 5].map((i) => vUrl(`hair_0${i}.mp3`)).concat(vUrl('pinchshake_01.mp3')),
@@ -215,7 +215,7 @@ const KO_LOOP = [
   { frame: 'ko-2', hold: 1150, fade: 520 },
 ];
 
-const OPENING_QUOTE = { text: 'Vur, kır, parçala hatunum', audio: vUrl('open_01.mp3') };
+const OPENING_QUOTE = { text: 'Sen bana 10 kere vur ben sana 1 kere vurim', audio: vUrl('idle_03.mp3') };
 const HII_QUOTE = { text: 'Hıı?', audio: vUrl('hii_01.mp3') };
 
 const QUOTES = {
@@ -920,7 +920,7 @@ export class AhmetGame {
       const phase1DmgKeys = ['idle', 'slap-left-2', 'slap-right-2', 'ko-1', 'ko-2'];
       const phase1DmgSet = new Set(phase1DmgKeys);
 
-      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=50')
+      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=51')
         .then((r) => (r.ok ? r.json() : {}))
         .then((d) => {
           this.landmarks = d;
