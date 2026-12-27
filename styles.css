@@ -137,43 +137,6 @@ button {
   transform: translateY(-10px);
 }
 
-.ios-perm-btn {
-  margin-top: 6px;
-  padding: 10px 18px;
-  border-radius: 999px;
-  border: 1px solid rgba(252, 226, 206, 0.34);
-  background: rgba(34, 20, 32, 0.56);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  color: #fceee2;
-  font-family: var(--font-sans);
-  font-size: 0.86rem;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.28),
-    inset 0 1px 0 rgba(255, 240, 228, 0.16);
-  cursor: pointer;
-  transition: opacity 0.36s ease, transform 0.28s ease,
-    background 0.25s ease, border-color 0.25s ease;
-}
-
-.ios-perm-btn:hover {
-  background: rgba(54, 30, 48, 0.68);
-  border-color: rgba(252, 226, 206, 0.56);
-  transform: translateY(-1px);
-}
-
-.ios-perm-btn:active {
-  transform: scale(0.96);
-}
-
-.ios-perm-btn.is-done,
-.gift-stage.is-opening .ios-perm-btn {
-  opacity: 0;
-  transform: translateY(6px) scale(0.96);
-  pointer-events: none;
-}
-
 .gift-wrap {
   --lid-seam: 51.1%;
   position: relative;

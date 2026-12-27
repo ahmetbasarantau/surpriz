@@ -923,7 +923,7 @@ export class AhmetGame {
       const phase1DmgKeys = ['idle', 'slap-left-2', 'slap-right-2', 'ko-1', 'ko-2'];
       const phase1DmgSet = new Set(phase1DmgKeys);
 
-      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=54')
+      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=55')
         .then((r) => (r.ok ? r.json() : {}))
         .then((d) => {
           this.landmarks = d;
@@ -944,10 +944,10 @@ export class AhmetGame {
       const pillowPromise = this._loadImg('./assets/ahmet/fx-pillow.webp?v=49', null, '').then((im) => {
         this.fxPillow = im;
       });
-      const waterSplashPromise = this._loadImg('./assets/ahmet/fx-water-splash.webp?v=54', null, '').then((im) => {
+      const waterSplashPromise = this._loadImg('./assets/ahmet/fx-water-splash.webp?v=55', null, '').then((im) => {
         this.fxWaterSplash = im;
       });
-      const featherPromise = this._loadImg('./assets/ahmet/fx-feather.webp?v=54', null, '').then((im) => {
+      const featherPromise = this._loadImg('./assets/ahmet/fx-feather.webp?v=55', null, '').then((im) => {
         this.fxFeather = im;
       });
 
