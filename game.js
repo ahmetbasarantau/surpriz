@@ -168,13 +168,13 @@ const ANIMS = {
     { frame: 'idle', hold: 0, fade: 240 },
   ],
   hiiLeft: [
-    { frame: 'look-left', hold: 140, fade: 145 },
-    { frame: 'look-left', hold: 340, fade: 0, onEnter: 'hii' },
+    { frame: 'look-left', hold: 100, fade: 145 },
+    { frame: 'look-left', hold: 380, fade: 0, onEnter: 'hii' },
     { frame: 'idle', hold: 0, fade: 175 },
   ],
   hiiRight: [
-    { frame: 'look-right', hold: 140, fade: 145 },
-    { frame: 'look-right', hold: 340, fade: 0, onEnter: 'hii' },
+    { frame: 'look-right', hold: 100, fade: 145 },
+    { frame: 'look-right', hold: 380, fade: 0, onEnter: 'hii' },
     { frame: 'idle', hold: 0, fade: 175 },
   ],
   smirk: [
@@ -920,7 +920,7 @@ export class AhmetGame {
       const phase1DmgKeys = ['idle', 'slap-left-2', 'slap-right-2', 'ko-1', 'ko-2'];
       const phase1DmgSet = new Set(phase1DmgKeys);
 
-      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=51')
+      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=52')
         .then((r) => (r.ok ? r.json() : {}))
         .then((d) => {
           this.landmarks = d;
