@@ -453,14 +453,28 @@ export class AhmetGame {
     this.lastSnapUrl = null;
     this.noiseBuf = null;
 
-    // Saç Baş Yolma (hair-pulling) state + optional Colab L4 AI asset hooks
+    // Free 5x5 LivePortrait continuous neck-joint ("frei gelenk") state — ZERO hair ripping or face stretch!
     this.hairGrab = null;
-    this.messyHairLevel = 0;
-    this.flyingHair = [];
-    this.hairFrames = {};
-    this.hairMessy1 = null;
-    this.hairMessy2 = null;
-    this.fxHairTufts = [];
+    this.neckActive = false;
+    this.neckReady = false;
+    this.neckX = 0;       // -1 (left) .. +1 (right)
+    this.neckY = 0;       // -1 (up)   .. +1 (down)
+    this.neckVx = 0;
+    this.neckVy = 0;
+    this.neckTargetX = 0;
+    this.neckTargetY = 0;
+    this.neckClean = {};
+    this.neckDmg1 = {};
+    this.neckDmg2 = {};
+    this.neckSoot = {};
+    this.neckTopCanvas = document.createElement('canvas');
+    this.neckTopCanvas.width = 512;
+    this.neckTopCanvas.height = 510;
+    this.ntCtx = this.neckTopCanvas.getContext('2d');
+    this.neckBotCanvas = document.createElement('canvas');
+    this.neckBotCanvas.width = 512;
+    this.neckBotCanvas.height = 510;
+    this.nbCtx = this.neckBotCanvas.getContext('2d');
 
     // Offscreen compositors for temporal cross-fade & per-zone photographic AI layer masking
     this.portraitCanvas = document.createElement('canvas');
@@ -864,7 +878,7 @@ export class AhmetGame {
       const phase1DmgKeys = ['idle', 'slap-left-2', 'slap-right-2', 'ko-1', 'ko-2'];
       const phase1DmgSet = new Set(phase1DmgKeys);
 
-      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=38')
+      const lmkPromise = fetch('./assets/ahmet/landmarks.json?v=39')
         .then((r) => (r.ok ? r.json() : {}))
         .then((d) => {
           this.landmarks = d;
@@ -912,24 +926,23 @@ export class AhmetGame {
         ...ALL_FRAMES.filter((n) => n !== 'idle').map((n) =>
           this._loadImg(`./assets/ahmet/soot/${n}.webp?v=18`, this.soot, n)
         ),
-        // Colab L4 15-pose neck-pivoted head-pull grid + messy hair + realistic hair tuft
-        ...[
-          'hair-left-3', 'hair-left-2', 'hair-left-1', 'hair-center',
-          'hair-right-1', 'hair-right-2', 'hair-right-3',
-          'hair-up-1', 'hair-up-2', 'hair-up-left', 'hair-up-right',
-          'hair-down-1', 'hair-down-left', 'hair-down-right', 'hair-yank',
-        ].map((n) =>
-          this._loadImg(`./assets/ahmet/${n}.webp?v=38`, this.sprites, n)
-        ),
-        this._loadImg('./assets/ahmet/hair-messy-1.webp?v=38', null, '').then((im) => {
-          if (im) this.hairMessy1 = im;
-        }),
-        this._loadImg('./assets/ahmet/hair-messy-2.webp?v=38', null, '').then((im) => {
-          if (im) this.hairMessy2 = im;
-        }),
-        this._loadImg('./assets/ahmet/fx-hair-tuft-1.webp?v=38', null, '').then((im) => {
-          if (im) this.fxHairTufts.push(im);
-        }),
+        // Preload 5x5 continuous neck-joint grid + exact 1:1 warped dmg1/dmg2/soot layers
+        (() => {
+          const cleanJobs = [];
+          for (let r = 0; r < 5; r++) {
+            for (let c = 0; c < 5; c++) {
+              const k = `neck_r${r}_c${c}`;
+              const fn = `r${r}_c${c}.webp?v=39`;
+              cleanJobs.push(this._loadImg(`./assets/ahmet/neck/${fn}`, this.neckClean, k));
+              this._loadImg(`./assets/ahmet/neck/dmg1/${fn}`, this.neckDmg1, k);
+              this._loadImg(`./assets/ahmet/neck/dmg2/${fn}`, this.neckDmg2, k);
+              this._loadImg(`./assets/ahmet/neck/soot/${fn}`, this.neckSoot, k);
+            }
+          }
+          return Promise.all(cleanJobs).then(() => {
+            this.neckReady = Boolean(this.neckClean.neck_r2_c2);
+          });
+        })(),
       ]).catch(() => {});
     })();
 
@@ -1023,94 +1036,63 @@ export class AhmetGame {
     return uv.v >= 0.04 && uv.v <= 0.36 && uv.u >= 0.22 && uv.u <= 0.78;
   }
 
-  _pickHairPose(dx, dy) {
-    // LivePortrait yaw/roll sign is subject-perspective:
-    //   hair-right-* tilts LEFT on screen (viewer-left)
-    //   hair-left-*  tilts RIGHT on screen (viewer-right)
-    const nx = dx / Math.max(90, this.drawW * 0.28);
-    const ny = dy / Math.max(90, this.drawH * 0.24);
-    const dist = Math.hypot(nx, ny);
-
-    let key = 'hair-center';
-    if (dist < 0.16) {
-      key = 'hair-center';
-    } else if (ny < -0.52 && Math.abs(nx) < 0.34) {
-      key = ny < -1.08 ? 'hair-yank' : ny < -0.78 ? 'hair-up-2' : 'hair-up-1';
-    } else if (ny < -0.34 && nx <= -0.34) {
-      key = 'hair-up-right';
-    } else if (ny < -0.34 && nx >= 0.34) {
-      key = 'hair-up-left';
-    } else if (ny > 0.36 && nx <= -0.34) {
-      key = 'hair-down-right';
-    } else if (ny > 0.36 && nx >= 0.34) {
-      key = 'hair-down-left';
-    } else if (ny > 0.42 && Math.abs(nx) < 0.34) {
-      key = 'hair-down-1';
-    } else if (nx < 0) {
-      key = nx < -0.88 ? 'hair-right-3' : nx < -0.48 ? 'hair-right-2' : 'hair-right-1';
-    } else {
-      key = nx > 0.88 ? 'hair-left-3' : nx > 0.48 ? 'hair-left-2' : 'hair-left-1';
-    }
-    return this.sprites[key] ? key : 'hurt-1';
+  _getNeckBlend() {
+    const gx = clamp((this.neckX + 1) * 2, 0, 4);
+    const gy = clamp((this.neckY + 1) * 2, 0, 4);
+    const c0 = Math.min(3, Math.floor(gx));
+    const r0 = Math.min(3, Math.floor(gy));
+    const c1 = c0 + 1;
+    const r1 = r0 + 1;
+    const fx = gx - c0;
+    const fy = gy - r0;
+    return {
+      fx,
+      fy,
+      k00: `neck_r${r0}_c${c0}`,
+      k10: `neck_r${r0}_c${c1}`,
+      k01: `neck_r${r1}_c${c0}`,
+      k11: `neck_r${r1}_c${c1}`,
+    };
   }
 
-  _spawnHairRip(sx, sy, dx, dy) {
-    this.messyHairLevel = clamp(this.messyHairLevel + 0.34, 0, 1);
-    this.shakeMag = Math.max(this.shakeMag, 8.5);
-    this.stats.slaps += 1;
-    this._playFoley('hairRip');
+  _drawNeckBilinear(targetCtx, map, pw, ph) {
+    const nb = this._getNeckBlend();
+    const i00 = map[nb.k00] || map.neck_r2_c2;
+    const i10 = map[nb.k10] || i00;
+    const i01 = map[nb.k01] || i00;
+    const i11 = map[nb.k11] || i01;
+    if (!i00) return false;
 
-    const pullLen = Math.max(1, Math.hypot(dx, dy));
-    const ux = dx / pullLen;
-    const uy = dy / pullLen;
+    const nt = this.ntCtx;
+    const nbC = this.nbCtx;
+    nt.clearRect(0, 0, pw, ph);
+    nbC.clearRect(0, 0, pw, ph);
 
-    // Photorealistic tuft if L4 pack is loaded
-    if (this.fxHairTufts.length > 0) {
-      const tuft = pickRandom(this.fxHairTufts);
-      this.flyingHair.push({
-        type: 'tuft',
-        img: tuft,
-        x: sx,
-        y: sy,
-        vx: ux * (75 + Math.random() * 55) + (Math.random() - 0.5) * 40,
-        vy: uy * 45 - (65 + Math.random() * 45),
-        rot: Math.random() * Math.PI * 2,
-        vrot: (Math.random() - 0.5) * 4.5,
-        size: 36 + Math.random() * 14,
-        age: 0,
-        life: 2.3 + Math.random() * 0.7,
-      });
+    nt.globalCompositeOperation = 'source-over';
+    nt.globalAlpha = 1;
+    nt.drawImage(i00, 0, 0, pw, ph);
+    if (nb.fx > 0.005 && i10 !== i00) {
+      nt.globalAlpha = nb.fx;
+      nt.drawImage(i10, 0, 0, pw, ph);
     }
 
-    // Crisp dark-brown individual hair strands fluttering downward
-    const strandCount = 7 + Math.floor(Math.random() * 3);
-    for (let i = 0; i < strandCount; i++) {
-      this.flyingHair.push({
-        type: 'strand',
-        x: sx + (Math.random() - 0.5) * 28,
-        y: sy + (Math.random() - 0.5) * 16,
-        vx: ux * (40 + Math.random() * 65) + (Math.random() - 0.5) * 85,
-        vy: uy * 30 - (45 + Math.random() * 65),
-        rot: Math.random() * Math.PI * 2,
-        vrot: (Math.random() - 0.5) * 5.2,
-        len: 14 + Math.random() * 16,
-        curl: (Math.random() - 0.5) * 12,
-        color: i % 2 === 0 ? '#2b1e16' : '#3d2b20',
-        age: 0,
-        life: 1.9 + Math.random() * 0.9,
-      });
+    nbC.globalCompositeOperation = 'source-over';
+    nbC.globalAlpha = 1;
+    nbC.drawImage(i01, 0, 0, pw, ph);
+    if (nb.fx > 0.005 && i11 !== i01) {
+      nbC.globalAlpha = nb.fx;
+      nbC.drawImage(i11, 0, 0, pw, ph);
     }
 
-    this.comicPops.push({
-      x: clamp(sx, 68, this.width - 68),
-      y: clamp(sy - 20, 82, this.height - 100),
-      word: Math.random() > 0.45 ? 'CIIIRT! 💇‍♂️' : 'YAPMAA!',
-      rot: (Math.random() - 0.5) * 0.28,
-      age: 0,
-      life: 0.58,
-    });
-    this._sayPoolIfQuiet(QUOTES.pinchShake, 420);
-    this._applyDamage(4);
+    targetCtx.globalCompositeOperation = 'source-over';
+    targetCtx.globalAlpha = 1;
+    targetCtx.drawImage(this.neckTopCanvas, 0, 0, pw, ph);
+    if (nb.fy > 0.005) {
+      targetCtx.globalAlpha = nb.fy;
+      targetCtx.drawImage(this.neckBotCanvas, 0, 0, pw, ph);
+    }
+    targetCtx.globalAlpha = 1;
+    return true;
   }
 
   _getMouthScreenPos() {
@@ -1288,24 +1270,14 @@ export class AhmetGame {
         const uv = this._screenToUV(x, y);
         const inside = uv.u >= -0.05 && uv.u <= 1.05 && uv.v >= -0.05 && uv.v <= 1.05;
         if (inside && (this.activeTool === 'hair' || this._isHairUV(uv))) {
-          this.hairGrab = {
-            startX: x,
-            startY: y,
-            curX: x,
-            curY: y,
-            lastX: x,
-            lastY: y,
-            u: clamp(uv.u, 0.24, 0.76),
-            v: clamp(uv.v, 0.08, 0.34),
-            yankAccum: 0,
-            ripCooldown: 0,
-            dirFrame: 'up',
-          };
+          this.hairGrab = { startX: x, startY: y, curX: x, curY: y, lastX: x, lastY: y };
+          this.neckActive = true;
+          this.neckTargetX = 0;
+          this.neckTargetY = 0;
           this.animQueue = [];
           this.idleActionTimer = 1.6;
           this.idleTauntTimer = 6.5 + Math.random() * 3.5;
-          this._transitionTo(this._pickHairPose(0, 0), 95);
-          this._sayPoolIfQuiet(QUOTES.pinchShake, 350);
+          this._sayPoolIfQuiet(QUOTES.pinchShake, 420);
           return;
         }
       }
@@ -1383,7 +1355,6 @@ export class AhmetGame {
       if (this.hairGrab) {
         const hg = this.hairGrab;
         const stepDist = Math.hypot(e.clientX - hg.lastX, e.clientY - hg.lastY);
-        hg.yankAccum += stepDist;
         hg.lastX = e.clientX;
         hg.lastY = e.clientY;
         hg.curX = e.clientX;
@@ -1393,23 +1364,12 @@ export class AhmetGame {
 
         const dx = hg.curX - hg.startX;
         const dy = hg.curY - hg.startY;
-        const pullDist = Math.hypot(dx, dy);
-
-        // Smoothly pivot Ahmet's REAL AI head/neck to follow the finger (ZERO face stretching!)
-        const poseKey = this._pickHairPose(dx, dy);
-        if (poseKey !== hg.dirFrame && !this.ko) {
-          hg.dirFrame = poseKey;
-          this._transitionTo(poseKey, 68);
-        }
-
-        const now = performance.now();
-        if (
-          (pullDist > 105 || hg.yankAccum > 205) &&
-          now >= hg.ripCooldown
-        ) {
-          hg.yankAccum = 0;
-          hg.ripCooldown = now + 620;
-          this._spawnHairRip(hg.curX, hg.curY, dx, dy);
+        // Free 2D neck target aligned 1:1 with finger direction (ZERO hair ripping!)
+        this.neckTargetX = clamp(dx / Math.max(85, this.drawW * 0.32), -1, 1);
+        this.neckTargetY = clamp(dy / Math.max(80, this.drawH * 0.26), -1, 1);
+        this.neckActive = true;
+        if (stepDist > 18) {
+          this._sayPoolIfQuiet(QUOTES.pinchShake, 520);
         }
         return;
       }
@@ -1565,8 +1525,9 @@ export class AhmetGame {
 
       if (this.hairGrab) {
         this.hairGrab = null;
+        this.neckTargetX = 0;
+        this.neckTargetY = 0;
         this.animQueue = [];
-        if (!this.ko) this._transitionTo('idle', 210);
         return;
       }
 
@@ -1635,6 +1596,12 @@ export class AhmetGame {
   }
 
   _getLiveLmk() {
+    if (this.neckActive && this.neckReady) {
+      const nb = this._getNeckBlend();
+      const top = lerpLmk(this._getFrameLmk(nb.k00), this._getFrameLmk(nb.k10), nb.fx);
+      const bot = lerpLmk(this._getFrameLmk(nb.k01), this._getFrameLmk(nb.k11), nb.fx);
+      return lerpLmk(top, bot, nb.fy);
+    }
     const a = this._getFrameLmk(this.prevFrame);
     const b = this._getFrameLmk(this.currFrame);
     return lerpLmk(a, b, easeOutCubic(this.fadeT));
@@ -2133,7 +2100,6 @@ export class AhmetGame {
     }
     this.sootLevel = 0;
     this.wetLevel = 1.0;
-    this.messyHairLevel = 0;
     this.tomatoMarks = [];
     for (const k of Object.keys(this.injury)) {
       this.injury[k] *= 0.85;
@@ -2439,7 +2405,6 @@ export class AhmetGame {
     this.waterDrops = [];
     this.wetLevel = 0;
     this.sootLevel = 0;
-    this.messyHairLevel = 0;
     this.toothBroken = false;
     this.teethLost = 0;
     this.mouthHits = 0;
@@ -2576,9 +2541,13 @@ export class AhmetGame {
   }
 
   // Reveal a real AI-inpainted layer (dmg1 or dmg2) per hit zone using live landmarks
-  _compositeInjuryLayer(pCtx, map, tier, alpha, lm, pw, ph) {
-    const imCurr = map[this.currFrame] || map.idle;
-    if (!imCurr) return;
+  _compositeInjuryLayer(pCtx, map, tier, alpha, lm, pw, ph, useNeck = false) {
+    if (useNeck) {
+      if (!map.neck_r2_c2) return;
+    } else {
+      const imCurr = map[this.currFrame] || map.idle;
+      if (!imCurr) return;
+    }
     const inj = this.injury;
     const globalTier =
       tier === 1
@@ -2600,7 +2569,10 @@ export class AhmetGame {
 
     const lCtx = this.lCtx;
     lCtx.clearRect(0, 0, pw, ph);
-    if (!this._drawCrossFaded(lCtx, map, null, pw, ph, alpha)) return;
+    const drew = useNeck
+      ? this._drawNeckBilinear(lCtx, map, pw, ph)
+      : this._drawCrossFaded(lCtx, map, null, pw, ph, alpha);
+    if (!drew) return;
 
     const eyeDist = Math.max(0.08, Math.hypot(lm.re[0] - lm.le[0], lm.re[1] - lm.le[1])) * pw;
     const px = (pt) => pt[0] * pw;
@@ -2696,25 +2668,33 @@ export class AhmetGame {
     const pCtx = this.pCtx;
     pCtx.clearRect(0, 0, pw, ph);
 
+    const useNeck = this.neckActive && this.neckReady;
     const imgCurr = this.sprites[this.currFrame] || this.sprites.idle;
-    if (!imgCurr) return;
+    if (!useNeck && !imgCurr) return;
     const alpha = easeOutCubic(this.fadeT);
     const lm = this._getLiveLmk();
 
-    // 1) Base clean portrait (cross-faded)
-    this._drawCrossFaded(pCtx, this.sprites, this.sprites.idle, pw, ph, alpha);
+    // 1) Base clean portrait (60 FPS bilinear 5x5 neck joint OR normal sprite cross-fade)
+    if (useNeck) {
+      this._drawNeckBilinear(pCtx, this.neckClean, pw, ph);
+    } else {
+      this._drawCrossFaded(pCtx, this.sprites, this.sprites.idle, pw, ph, alpha);
+    }
 
-    // 2) Real AI-inpainted Tier 1 (bruised eye/cheek + small lip cut)
-    this._compositeInjuryLayer(pCtx, this.dmg1, 1, alpha, lm, pw, ph);
+    // 2) Real AI-inpainted Tier 1 (1:1 pose-locked when neck-active!)
+    this._compositeInjuryLayer(pCtx, useNeck ? this.neckDmg1 : this.dmg1, 1, alpha, lm, pw, ph, useNeck);
 
-    // 3) Real AI-inpainted Tier 2 (heavy swollen eyes + split bleeding lip, forehead blob removed!)
-    this._compositeInjuryLayer(pCtx, this.dmg2, 2, alpha, lm, pw, ph);
+    // 3) Real AI-inpainted Tier 2 (1:1 pose-locked when neck-active!)
+    this._compositeInjuryLayer(pCtx, useNeck ? this.neckDmg2 : this.dmg2, 2, alpha, lm, pw, ph, useNeck);
 
-    // 4) Real AI-inpainted Missile Soot face layer
+    // 4) Real AI-inpainted Missile Soot face layer (1:1 pose-locked when neck-active!)
     if (this.sootLevel > 0.01) {
       const lCtx = this.lCtx;
       lCtx.clearRect(0, 0, pw, ph);
-      if (this._drawCrossFaded(lCtx, this.soot, null, pw, ph, alpha)) {
+      const drewSoot = useNeck
+        ? this._drawNeckBilinear(lCtx, this.neckSoot, pw, ph)
+        : this._drawCrossFaded(lCtx, this.soot, null, pw, ph, alpha);
+      if (drewSoot) {
         pCtx.save();
         pCtx.globalAlpha = clamp(this.sootLevel, 0, 1);
         pCtx.globalCompositeOperation = 'source-atop';
@@ -2723,34 +2703,17 @@ export class AhmetGame {
       }
     }
 
-    // 4.5) Progressive pulled/messy hair overlay (masked smoothly to hair crown above brows)
-    // Only overlay when facing close to center so messy hair aligns cleanly with the head pose
-    const isHairTurned =
-      this.currFrame.startsWith('hair-') && this.currFrame !== 'hair-center';
-    if (!isHairTurned && this.messyHairLevel > 0.05 && (this.hairMessy1 || this.hairMessy2)) {
-      pCtx.save();
-      pCtx.beginPath();
-      pCtx.rect(0, 0, pw, ph * 0.36);
-      pCtx.clip();
-      if (this.hairMessy1) {
-        pCtx.globalAlpha = clamp(this.messyHairLevel * 1.4, 0, 1);
-        pCtx.drawImage(this.hairMessy1, 0, 0, pw, ph);
-      }
-      if (this.hairMessy2 && this.messyHairLevel > 0.45) {
-        pCtx.globalAlpha = clamp((this.messyHairLevel - 0.45) / 0.55, 0, 1);
-        pCtx.drawImage(this.hairMessy2, 0, 0, pw, ph);
-      }
-      pCtx.restore();
-    }
-
-    // 5) Real photorealistic crushed tomato splats (warping 1:1 with the 2.5D soft-mesh!)
+    // 5) Real photorealistic crushed tomato splats (glide smoothly with turning face!)
     if (this.fxTomato && this.tomatoMarks.length > 0) {
+      const idleLm = this.landmarks.idle || DEFAULT_LMK;
+      const nShiftX = useNeck ? lm.nose[0] - idleLm.nose[0] : 0;
+      const nShiftY = useNeck ? lm.nose[1] - idleLm.nose[1] : 0;
       pCtx.save();
       pCtx.globalCompositeOperation = 'source-atop';
       for (const tm of this.tomatoMarks) {
         const size = tm.scale * pw;
-        const cx = tm.u * pw;
-        const cy = (tm.v + tm.drip) * ph;
+        const cx = (tm.u + nShiftX) * pw;
+        const cy = (tm.v + tm.drip + nShiftY) * ph;
         pCtx.save();
         pCtx.translate(cx, cy);
         pCtx.rotate(tm.rot);
@@ -2837,9 +2800,11 @@ export class AhmetGame {
     }
 
     // Clean silhouette clip to active frame alpha
-    pCtx.globalCompositeOperation = 'destination-in';
-    pCtx.globalAlpha = 1;
-    pCtx.drawImage(imgCurr, 0, 0, pw, ph);
+    if (!useNeck) {
+      pCtx.globalCompositeOperation = 'destination-in';
+      pCtx.globalAlpha = 1;
+      pCtx.drawImage(imgCurr, 0, 0, pw, ph);
+    }
     pCtx.globalCompositeOperation = 'source-over';
   }
 
@@ -3075,6 +3040,27 @@ export class AhmetGame {
     this.camZoom = lerp(this.camZoom, 1, 1 - Math.exp(-10 * dt));
     this.shakeMag *= Math.pow(0.02, dt);
 
+    // Continuous 2D damped neck-joint spring ("frei gelenk")
+    if (this.neckActive) {
+      const k = this.hairGrab ? 165 : 92;
+      const dmp = this.hairGrab ? 18 : 11.5;
+      this.neckVx += (k * (this.neckTargetX - this.neckX) - dmp * this.neckVx) * dt;
+      this.neckVy += (k * (this.neckTargetY - this.neckY) - dmp * this.neckVy) * dt;
+      this.neckX = clamp(this.neckX + this.neckVx * dt, -1, 1);
+      this.neckY = clamp(this.neckY + this.neckVy * dt, -1, 1);
+      if (
+        !this.hairGrab &&
+        Math.hypot(this.neckX, this.neckY) < 0.015 &&
+        Math.hypot(this.neckVx, this.neckVy) < 0.05
+      ) {
+        this.neckX = 0;
+        this.neckY = 0;
+        this.neckVx = 0;
+        this.neckVy = 0;
+        this.neckActive = false;
+      }
+    }
+
     // Soft-mesh vertex springs + elastic rubber-skin cheek-pinch pull
     // (Hair-pull uses REAL LivePortrait 15-pose neck-pivoted sprites — ZERO face stretching!)
     const pPull = this.pinch
@@ -3125,10 +3111,6 @@ export class AhmetGame {
     if (this.spritesReady) {
       this._composePortrait();
       this._drawMeshSprite(ctx, this.portraitCanvas);
-      // Subtle stray tousled hair wisps when L4 messy-hair sprites aren't loaded yet
-      if (this.messyHairLevel > 0.1 && !this.hairMessy1) {
-        this._drawMessyHairWisps(ctx);
-      }
       this._drawAccessories(ctx);
       if (this.dizzyEffectTimer > 0) {
         this.dizzyEffectTimer = Math.max(0, this.dizzyEffectTimer - dt);
@@ -3136,7 +3118,6 @@ export class AhmetGame {
       }
     }
     this._updateFlyingAccessories(ctx, dt);
-    this._updateFlyingHair(ctx, dt);
 
     // Pulsing red target reticle when a missile is inbound!
     const inboundMissile = this.projectiles.find((p) => p.type === 'missile' && p.phase === 'fly');
@@ -4021,78 +4002,6 @@ export class AhmetGame {
     }
   }
 
-  _drawMessyHairWisps(ctx) {
-    const hf = this._getHeadFrame();
-    const n = Math.min(8, Math.round(this.messyHairLevel * 8));
-    ctx.save();
-    ctx.strokeStyle = '#291c15';
-    ctx.lineCap = 'round';
-    const specs = [
-      [-0.55, -1.25, -0.42, -0.22],
-      [-0.25, -1.34, -0.18, -0.28],
-      [0.08, -1.38, 0.14, -0.32],
-      [0.42, -1.28, 0.45, -0.26],
-      [-0.72, -1.04, -0.58, -0.14],
-      [0.68, -1.06, 0.58, -0.16],
-      [-0.12, -1.32, -0.34, -0.24],
-      [0.26, -1.33, 0.36, -0.25],
-    ];
-    for (let i = 0; i < n; i++) {
-      const [lx, ly, tilt, up] = specs[i];
-      const bx = hf.midX + (lx * hf.cos - ly * hf.sin) * hf.eyeDist;
-      const by = hf.midY + (lx * hf.sin + ly * hf.cos) * hf.eyeDist;
-      const len = hf.eyeDist * (0.28 + (i % 3) * 0.08);
-      ctx.lineWidth = Math.max(1.8, hf.eyeDist * 0.032);
-      ctx.beginPath();
-      ctx.moveTo(bx, by);
-      ctx.quadraticCurveTo(
-        bx + tilt * len * 0.9,
-        by + up * len * 1.4,
-        bx + tilt * len * 1.45,
-        by + up * len * 1.05
-      );
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  _updateFlyingHair(ctx, dt) {
-    for (let i = this.flyingHair.length - 1; i >= 0; i--) {
-      const h = this.flyingHair[i];
-      h.age += dt;
-      if (h.age >= h.life || h.y > this.height + 80) {
-        this.flyingHair.splice(i, 1);
-        continue;
-      }
-      // Air drag makes hair strands flutter downward organically
-      h.vy += (h.type === 'tuft' ? 210 : 95) * dt;
-      h.vx *= Math.pow(0.32, dt);
-      h.x += (h.vx + Math.sin(this.time * 4.5 + h.rot) * (h.type === 'tuft' ? 22 : 34)) * dt;
-      h.y += h.vy * dt;
-      h.rot += h.vrot * dt;
-
-      const fade = h.age > h.life - 0.5 ? clamp((h.life - h.age) / 0.5, 0, 1) : 1;
-      ctx.save();
-      ctx.globalAlpha = fade;
-      ctx.translate(h.x, h.y);
-      ctx.rotate(h.rot);
-      if (h.type === 'tuft' && h.img) {
-        const aspect = h.img.naturalWidth > 0 ? h.img.naturalHeight / h.img.naturalWidth : 0.9;
-        const w = h.size;
-        ctx.drawImage(h.img, -w * 0.5, -w * aspect * 0.5, w, w * aspect);
-      } else {
-        ctx.strokeStyle = h.color;
-        ctx.lineWidth = 1.9;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(-h.len * 0.5, 0);
-        ctx.quadraticCurveTo(0, h.curl, h.len * 0.5, h.curl * 0.25);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-  }
-
   // ================================================================
   // Paket 4 (Deneysel): Hafif Web Audio Foley Efektleri
   // Kaldırmak için en üstteki ENABLE_FOLEY_SFX = false yapılır.
@@ -4177,9 +4086,6 @@ export class AhmetGame {
         makeTone('sine', 680, 390, 0.14, 0.022, 0.12);
       } else if (kind === 'dress') {
         makeTone('sine', 660, 990, 0.09, 0.024);
-      } else if (kind === 'hairRip') {
-        makeNoise(0.09, 'bandpass', 1850, 1.6, 0.05);
-        makeTone('sine', 440, 260, 0.075, 0.022);
       } else if (kind === 'achieve') {
         makeTone('sine', 587.33, 587.33, 0.16, 0.026, 0);
         makeTone('sine', 739.99, 739.99, 0.16, 0.026, 0.07);

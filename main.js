@@ -1,5 +1,5 @@
-import { BouquetCanvas } from './bouquet.js?v=38';
-import { MusicBoxAudio } from './audio.js?v=38';
+import { BouquetCanvas } from './bouquet.js?v=39';
+import { MusicBoxAudio } from './audio.js?v=39';
 
 const giftStage = document.getElementById('gift-stage');
 const giftBtn = document.getElementById('gift-btn');
@@ -550,7 +550,7 @@ audioBtn.addEventListener('click', () => {
 if (gameOpenBtn && gameOverlay) {
   gameOpenBtn.addEventListener('click', async () => {
     if (!ahmetGame) {
-      const mod = await import('./game.js?v=38');
+      const mod = await import('./game.js?v=39');
       ahmetGame = new mod.AhmetGame({
         overlayEl: gameOverlay,
         onClose: () => {
